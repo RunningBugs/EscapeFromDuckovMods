@@ -78,14 +78,14 @@ namespace DailyQuestMod.Examples.Quests
 
         public object GetSaveData()
         {
-            return activationTime;
+            return Mathf.Clamp(Time.time - activationTime, 0f, COMPLETION_TIME);
         }
 
         public void LoadSaveData(object data)
         {
             if (data is float time)
             {
-                activationTime = time;
+                activationTime = Time.time - Mathf.Clamp(time, 0f, COMPLETION_TIME);
                 Debug.Log($"[TestQuest] Restored activation time: {activationTime}");
             }
         }

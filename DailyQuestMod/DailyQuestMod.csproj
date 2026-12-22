@@ -13,6 +13,9 @@
     <Reference Include="$(DuckovManagedDir)/TeamSoda.*">
       <Private>false</Private>
     </Reference>
+    <Reference Include="$(DuckovManagedDir)/Newtonsoft.Json.dll">
+      <Private>false</Private>
+    </Reference>
     <Reference Include="$(DuckovManagedDir)/SodaLocalization.dll">
       <Private>false</Private>
     </Reference>
@@ -35,7 +38,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <Publicize Include="TeamSoda.Duckov.Core:CharacterRandomPreset.characterIconType" />
+    <Publicize Include="TeamSoda.Duckov.Core:InteractableBase.otherInterablesInGroup" />
   </ItemGroup>
 
   <Target Name="CopyToReleaseExample" AfterTargets="Build" Condition="'$(Configuration)' == 'Release'">

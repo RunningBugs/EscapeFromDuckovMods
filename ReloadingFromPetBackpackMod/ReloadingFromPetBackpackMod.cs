@@ -1,6 +1,6 @@
+using System;
 using System.Collections.Generic;
 using Cysharp.Threading.Tasks;
-using Duckov;
 using Duckov.Utilities;
 using HarmonyLib;
 using ItemStatsSystem;
@@ -10,548 +10,218 @@ namespace ReloadingFromPetBackpackMod
 {
     internal static class InventoryBulletUtility
     {
-        internal static Inventory MainInventory => LevelManager.Instance?.MainCharacter?.CharacterItem?.Inventory;
-        internal static Inventory PetInventory => PetProxy.PetInventory;
+        private static readonly int Caliber = "Caliber".GetHashCode();
+        private static readonly int Gun = "IsGun".GetHashCode();
+        private static readonly int Bullet = "IsBullet".GetHashCode();
 
-        internal static bool ShouldAugment(Inventory inventory, int itemTypeId)
+        // The game enumerates direct player stacks already. Reuse a single
+        // per-frame traversal for the HUD, ammo selector and reload checks.
+        private static readonly HashSet<Item> seen = new HashSet<Item>();
+        private static readonly List<Item> queue = new List<Item>();
+        private static readonly List<Item> extra = new List<Item>();
+        private static int frame = -1;
+        private static Inventory player, pet;
+
+        internal static bool IsPlayerInventory(Inventory inventory)
         {
-            if (itemTypeId < 0 || inventory == null || MainInventory == null)
-            {
-                return false;
-            }
-
-            if (!ReferenceEquals(inventory, MainInventory))
-            {
-                return false;
-            }
-
-            return IsBullet(itemTypeId);
+            if (inventory == null) return false;
+            var main = CharacterMainControl.Main;
+            return main != null && main.CharacterItem != null && main.CharacterItem.Inventory == inventory;
         }
 
-        internal static int CountNested(Inventory inventory, int itemTypeId)
+        internal static void Reset()
         {
-            if (inventory == null)
-            {
-                return 0;
-            }
-
-            int total = 0;
-            int foundItems = 0;
-            foreach (Item item in EnumerateNested(inventory))
-            {
-                if (item != null && item.TypeID == itemTypeId)
-                {
-                    int stack = SafeStack(item);
-                    foundItems++;
-                    total += stack;
-                }
-            }
-
-            return total;
+            seen.Clear();
+            queue.Clear();
+            extra.Clear();
+            player = pet = null;
+            frame = -1;
         }
 
-        internal static int CountAll(Inventory inventory, int itemTypeId)
+        private static void Visit(Item item, bool count)
         {
-            if (inventory == null)
+            if (item == null || item.IsBeingDestroyed || !seen.Add(item)) return;
+            if (item.GetBool(Bullet) || (item.Tags != null && item.Tags.Contains(GameplayDataSettings.Tags.Bullet)))
             {
-                return 0;
+                if (count && item.StackCount > 0) extra.Add(item);
+                return;
             }
 
-            int total = 0;
-            int directCount = 0;
-            int nestedCount = 0;
-
-            foreach (Item item in EnumerateDirect(inventory))
-            {
-                if (item != null && item.TypeID == itemTypeId)
-                {
-                    int stack = SafeStack(item);
-                    directCount++;
-                    total += stack;
-                }
-            }
-
-            foreach (Item item in EnumerateNested(inventory))
-            {
-                if (item != null && item.TypeID == itemTypeId)
-                {
-                    int stack = SafeStack(item);
-                    nestedCount++;
-                    total += stack;
-                }
-            }
-
-            return total;
+            // A gun's inventory is its loaded magazine, never a loose ammo bag.
+            if (item.GetBool(Gun)) return;
+            if ((item.Inventory == null || item.Inventory.Content.Count == 0) &&
+                (item.Slots == null || item.Slots.Count == 0)) return;
+            if (item.GetComponent<ItemSetting_Gun>() == null) queue.Add(item);
         }
 
-        internal static bool TryFindBullet(ItemSetting_Gun gunSetting, out Item bullet)
+        private static void Traverse(Inventory root, bool includeRoot)
         {
-            bullet = null;
-            if (gunSetting == null)
+            if (root == null) return;
+            queue.Clear();
+            foreach (var item in root.Content) Visit(item, includeRoot);
+            for (int i = 0; i < queue.Count; i++)
             {
+                var parent = queue[i];
+                if (parent.Inventory != null && parent.Inventory != player && parent.Inventory != pet)
+                    foreach (var child in parent.Inventory.Content) Visit(child, true);
+                if (parent.Slots == null) continue;
+                foreach (var slot in parent.Slots.list)
+                    if (slot != null) Visit(slot.Content, true);
+            }
+        }
+
+        internal static List<Item> Extras(Inventory inventory, bool refresh = false)
+        {
+            Inventory petNow = PetProxy.PetInventory;
+            if (refresh || frame != Time.frameCount || player != inventory || pet != petNow)
+            {
+                Reset();
+                player = inventory;
+                pet = petNow;
+                Traverse(player, false);
+                if (pet != player) Traverse(pet, true);
+                frame = Time.frameCount;
+            }
+            return extra;
+        }
+
+        internal static bool Match(ItemSetting_Gun gun, Item item)
+        {
+            if (gun == null || gun.Item == null || item == null || item.IsBeingDestroyed || item.StackCount < 1)
                 return false;
-            }
+            var caliber = gun.Item.Constants?.GetString(Caliber);
+            return !string.IsNullOrEmpty(caliber) && item.Constants?.GetString(Caliber) == caliber;
+        }
 
-            // Match vanilla AutoSetTypeInInventory logic: check caliber only, not fullness
-            string gunCaliber = gunSetting.Item?.Constants?.GetString("Caliber".GetHashCode());
-            if (string.IsNullOrEmpty(gunCaliber))
-            {
-                return false;
-            }
-
-            foreach (Item candidate in EnumerateBulletCandidates())
-            {
-                if (candidate == null)
-                    continue;
-
-                // Check if it's a bullet
-                if (!IsBullet(candidate.TypeID))
-                    continue;
-
-                // Check caliber match (same as vanilla)
-                string bulletCaliber = candidate.Constants?.GetString("Caliber".GetHashCode());
-                if (bulletCaliber == gunCaliber)
-                {
-                    bullet = candidate;
-                    return true;
-                }
-            }
-
+        internal static bool CanCollect(Inventory inventory, int type)
+        {
+            if (type < 0 || !IsPlayerInventory(inventory)) return false;
+            foreach (var item in Extras(inventory, true))
+                if (item != null && item.TypeID == type && item.StackCount > 0) return true;
             return false;
         }
 
-        internal static UniTask<List<Item>> CollectAugmentedAsync(Inventory inventory, int itemTypeId, int amount)
+        private static bool BelongsToPlayerOrPet(Item item, Inventory main, Inventory petBag)
         {
-            return CollectAsync(inventory, itemTypeId, amount);
+            // An asynchronous split can let the user move subsequent candidates.
+            for (int depth = 0; item != null && depth < 128; depth++, item = item.ParentItem)
+            {
+                if (item.InInventory == main || (petBag != null && item.InInventory == petBag)) return true;
+                if (item.GetBool(Gun)) return false;
+            }
+            return false;
         }
 
-        private static async UniTask<List<Item>> CollectAsync(Inventory inventory, int itemTypeId, int amount)
+        internal static async UniTask<List<Item>> Collect(Inventory inventory, int type, int amount)
         {
-            List<Item> result = new List<Item>();
-            if (amount <= 0)
+            var result = new List<Item>();
+            if (amount <= 0) return result;
+            var sources = new List<Item>();
+            foreach (var item in inventory.Content)
+                if (item != null && item.TypeID == type) sources.Add(item);
+            foreach (var item in Extras(inventory))
+                if (item != null && item.TypeID == type) sources.Add(item);
+            var petBag = PetProxy.PetInventory;
+
+            foreach (var item in sources)
             {
-                return result;
-            }
+                if (amount <= 0 || !IsPlayerInventory(inventory)) break;
+                if (item == null || item.IsBeingDestroyed || item.TypeID != type || item.StackCount <= 0) continue;
+                if (!BelongsToPlayerOrPet(item, inventory, petBag == PetProxy.PetInventory ? petBag : null)) continue;
 
-            int collected = 0;
-
-            collected = await ConsumeAsync(EnumerateDirect(inventory), itemTypeId, amount, collected, result, "PlayerDirect");
-
-            if (collected < amount)
-            {
-                collected = await ConsumeAsync(EnumerateNested(inventory), itemTypeId, amount, collected, result, "PlayerNested");
-            }
-            if (collected < amount)
-            {
-                collected = await ConsumeAsync(EnumerateDirect(PetInventory), itemTypeId, amount, collected, result, "PetDirect");
-            }
-            if (collected < amount)
-            {
-                collected = await ConsumeAsync(EnumerateNested(PetInventory), itemTypeId, amount, collected, result, "PetNested");
-            }
-
-            return result;
-        }
-
-        private static async UniTask<int> ConsumeAsync(IEnumerable<Item> source, int itemTypeId, int targetAmount, int collected, List<Item> buffer, string sourceName = "Unknown")
-        {
-            if (source == null)
-            {
-                return collected;
-            }
-
-            int foundCount = 0;
-
-            // Materialize the enumerable to avoid issues with items in slots being modified during iteration
-            List<Item> itemList = new List<Item>();
-            try
-            {
-                foreach (Item item in source)
+                int before = item.StackCount;
+                if (before <= amount)
                 {
-                    if (item != null)
-                    {
-                        itemList.Add(item);
-                    }
-                }
-            }
-            catch (System.Exception)
-            {
-                return collected;
-            }
-
-            foreach (Item item in itemList)
-            {
-                if (item == null || item.TypeID != itemTypeId)
-                {
+                    item.Detach();
+                    if (item.InInventory != null || item.PluggedIntoSlot != null) continue;
+                    result.Add(item);
+                    amount -= before;
+                    frame = -1;
                     continue;
                 }
 
-                foundCount++;
-                int remaining = targetAmount - collected;
-                if (remaining <= 0)
+                // Item.Split decrements first, then awaits instantiation. On failure
+                // undo only that decrement, never remove the remaining stack.
+                Item split = null;
+                try { split = await item.Split(amount); }
+                catch (Exception ex) { Debug.LogWarning($"[ReloadingFromPetBackpackMod] Split failed: {ex.Message}"); }
+                frame = -1;
+                if (split == null)
                 {
+                    if (item != null && !item.IsBeingDestroyed && item.StackCount == before - amount)
+                        item.StackCount = before;
                     break;
                 }
-
-                int stack = SafeStack(item);
-                if (stack <= 0)
-                {
-                    continue;
-                }
-
-
-                try
-                {
-                    if (stack > remaining)
-                    {
-                        Item split = await item.Split(remaining);
-                        if (split != null)
-                        {
-                            buffer.Add(split);
-                            collected += remaining;
-                        }
-                        else
-                        {
-                            item.Detach();
-                            buffer.Add(item);
-                            collected += stack;
-                        }
-                    }
-                    else
-                    {
-                        item.Detach();
-                        buffer.Add(item);
-                        collected += stack;
-                    }
-                }
-                catch (System.Exception)
-                {
-                }
+                result.Add(split);
+                amount -= split.StackCount;
             }
-
-            return collected;
-        }
-
-        private static IEnumerable<Item> EnumerateBulletCandidates()
-        {
-
-            // FIXED: Include direct player inventory items first
-            int count = 0;
-            foreach (Item item in EnumerateDirect(MainInventory))
-            {
-                count++;
-                yield return item;
-            }
-
-            count = 0;
-            foreach (Item item in EnumerateNested(MainInventory))
-            {
-                count++;
-                yield return item;
-            }
-
-            count = 0;
-            foreach (Item item in EnumerateDirect(PetInventory))
-            {
-                count++;
-                yield return item;
-            }
-
-            count = 0;
-            foreach (Item item in EnumerateNested(PetInventory))
-            {
-                count++;
-                yield return item;
-            }
-        }
-
-        internal static int SafeStack(Item item)
-        {
-            return item?.StackCount > 0 ? item.StackCount : 0;
-        }
-
-        internal static bool IsBullet(int itemTypeId)
-        {
-            try
-            {
-                ItemMetaData meta = ItemAssetsCollection.GetMetaData(itemTypeId);
-                if (meta.tags == null)
-                {
-                    return false;
-                }
-
-                foreach (Tag tag in meta.tags)
-                {
-                    if (tag == GameplayDataSettings.Tags.Bullet)
-                    {
-                        return true;
-                    }
-                }
-
-                return false;
-            }
-            catch
-            {
-                return false;
-            }
-        }
-
-        internal static IEnumerable<Item> EnumerateDirect(Inventory inventory)
-        {
-            if (inventory == null)
-            {
-                yield break;
-            }
-
-            foreach (Item item in inventory)
-            {
-                if (item != null)
-                {
-                    yield return item;
-                }
-            }
-        }
-
-        internal static IEnumerable<Item> EnumerateNested(Inventory inventory)
-        {
-            if (inventory == null)
-            {
-                yield break;
-            }
-
-
-            HashSet<Item> visitedItems = new HashSet<Item>();
-            Queue<Item> queue = new Queue<Item>();
-
-            // Find all items with slots (containers like backpacks/bags)
-            int containerCount = 0;
-            int itemCount = 0;
-            foreach (Item item in inventory)
-            {
-                itemCount++;
-                if (item == null)
-                {
-                    continue;
-                }
-
-                // Check if item has Slots (this is how containers store items!)
-                bool hasSlots = item.Slots != null && item.Slots.Count > 0;
-
-
-                if (hasSlots && visitedItems.Add(item))
-                {
-                    containerCount++;
-                    queue.Enqueue(item);
-                }
-            }
-
-            // BFS traversal of items in slots
-            int totalItems = 0;
-            while (queue.Count > 0)
-            {
-                Item containerItem = queue.Dequeue();
-
-                if (containerItem.Slots == null)
-                    continue;
-
-                foreach (var slot in containerItem.Slots)
-                {
-                    Item slotContent = slot.Content;
-                    if (slotContent != null)
-                    {
-                        totalItems++;
-                        yield return slotContent;
-
-                        // Check if this item also has slots (nested containers)
-                        if (slotContent.Slots != null && slotContent.Slots.Count > 0 && visitedItems.Add(slotContent))
-                        {
-                            queue.Enqueue(slotContent);
-                        }
-                    }
-                }
-            }
+            ModBehaviour.RequestHudRefresh();
+            return result;
         }
     }
 
-
     [HarmonyPatch(typeof(ItemSetting_Gun), nameof(ItemSetting_Gun.GetBulletTypesInInventory))]
-    internal static class ItemSettingGunGetBulletTypesPatch
+    internal static class BulletTypesPatch
     {
-        private static void Postfix(ItemSetting_Gun __instance, Inventory inventory, ref Dictionary<int, BulletTypeInfo> __result)
+        private static void Postfix(ItemSetting_Gun __instance, Inventory inventory, Dictionary<int, BulletTypeInfo> __result)
         {
-            if (__instance == null || inventory == null || __result == null)
+            if (__result == null || !InventoryBulletUtility.IsPlayerInventory(inventory)) return;
+            foreach (var item in InventoryBulletUtility.Extras(inventory))
             {
-                return;
+                if (!InventoryBulletUtility.Match(__instance, item)) continue;
+                if (!__result.TryGetValue(item.TypeID, out var info))
+                    __result.Add(item.TypeID, info = new BulletTypeInfo { bulletTypeID = item.TypeID });
+                info.count += item.StackCount;
             }
-
-            if (!ReferenceEquals(inventory, InventoryBulletUtility.MainInventory))
-            {
-                return;
-            }
-
-
-            string gunCaliber = __instance.Item?.Constants?.GetString("Caliber".GetHashCode());
-            if (string.IsNullOrEmpty(gunCaliber))
-            {
-                return;
-            }
-
-            // Add bullets from nested containers
-            foreach (Item item in InventoryBulletUtility.EnumerateNested(inventory))
-            {
-                if (item == null || !InventoryBulletUtility.IsBullet(item.TypeID))
-                    continue;
-
-                string bulletCaliber = item.Constants?.GetString("Caliber".GetHashCode());
-                if (bulletCaliber != gunCaliber)
-                    continue;
-
-                if (!__result.ContainsKey(item.TypeID))
-                {
-                    BulletTypeInfo info = new BulletTypeInfo();
-                    info.bulletTypeID = item.TypeID;
-                    info.count = InventoryBulletUtility.SafeStack(item);
-                    __result.Add(item.TypeID, info);
-                }
-                else
-                {
-                    __result[item.TypeID].count += InventoryBulletUtility.SafeStack(item);
-                }
-            }
-
-            // Add bullets from pet inventory
-            if (InventoryBulletUtility.PetInventory != null)
-            {
-                foreach (Item item in InventoryBulletUtility.EnumerateDirect(InventoryBulletUtility.PetInventory))
-                {
-                    if (item == null || !InventoryBulletUtility.IsBullet(item.TypeID))
-                        continue;
-
-                    string bulletCaliber = item.Constants?.GetString("Caliber".GetHashCode());
-                    if (bulletCaliber != gunCaliber)
-                        continue;
-
-                    if (!__result.ContainsKey(item.TypeID))
-                    {
-                        BulletTypeInfo info = new BulletTypeInfo();
-                        info.bulletTypeID = item.TypeID;
-                        info.count = InventoryBulletUtility.SafeStack(item);
-                        __result.Add(item.TypeID, info);
-                    }
-                    else
-                    {
-                        __result[item.TypeID].count += InventoryBulletUtility.SafeStack(item);
-                    }
-                }
-
-                foreach (Item item in InventoryBulletUtility.EnumerateNested(InventoryBulletUtility.PetInventory))
-                {
-                    if (item == null || !InventoryBulletUtility.IsBullet(item.TypeID))
-                        continue;
-
-                    string bulletCaliber = item.Constants?.GetString("Caliber".GetHashCode());
-                    if (bulletCaliber != gunCaliber)
-                        continue;
-
-                    if (!__result.ContainsKey(item.TypeID))
-                    {
-                        BulletTypeInfo info = new BulletTypeInfo();
-                        info.bulletTypeID = item.TypeID;
-                        info.count = InventoryBulletUtility.SafeStack(item);
-                        __result.Add(item.TypeID, info);
-                    }
-                    else
-                    {
-                        __result[item.TypeID].count += InventoryBulletUtility.SafeStack(item);
-                    }
-                }
-            }
-
         }
     }
 
     [HarmonyPatch(typeof(ItemSetting_Gun), nameof(ItemSetting_Gun.GetBulletCountofTypeInInventory))]
-    internal static class ItemSettingGunGetBulletCountPatch
+    internal static class CountPatch
     {
         private static void Postfix(ItemSetting_Gun __instance, int bulletItemTypeID, Inventory inventory, ref int __result)
         {
-
-            if (!InventoryBulletUtility.ShouldAugment(inventory, bulletItemTypeID))
-            {
-                return;
-            }
-
-            int originalCount = __result;
-            int nestedCount = InventoryBulletUtility.CountNested(inventory, bulletItemTypeID);
-            int petCount = InventoryBulletUtility.CountAll(InventoryBulletUtility.PetInventory, bulletItemTypeID);
-
-            __result += nestedCount + petCount;
-
+            if (__instance.TargetBulletID < 0 || bulletItemTypeID < 0 || !InventoryBulletUtility.IsPlayerInventory(inventory)) return;
+            foreach (var item in InventoryBulletUtility.Extras(inventory))
+                if (item != null && !item.IsBeingDestroyed && item.TypeID == bulletItemTypeID)
+                    __result += Math.Max(0, item.StackCount);
         }
     }
 
     [HarmonyPatch(typeof(ItemSetting_Gun), nameof(ItemSetting_Gun.AutoSetTypeInInventory))]
-    internal static class ItemSettingGunAutoSetTypePatch
+    internal static class SelectPatch
     {
         private static void Postfix(ItemSetting_Gun __instance, Inventory inventory, ref bool __result)
         {
-
-            if (__result || __instance == null || inventory == null)
+            if (__result || !InventoryBulletUtility.IsPlayerInventory(inventory) || __instance.GetCurrentLoadedBullet() != null) return;
+            foreach (var candidate in InventoryBulletUtility.Extras(inventory))
             {
-                return;
-            }
-
-            if (!ReferenceEquals(inventory, InventoryBulletUtility.MainInventory))
-            {
-                return;
-            }
-
-            if (InventoryBulletUtility.TryFindBullet(__instance, out Item bullet))
-            {
-                __instance.SetTargetBulletType(bullet);
+                if (!InventoryBulletUtility.Match(__instance, candidate)) continue;
+                __instance.SetTargetBulletType(candidate);
                 __result = true;
-            }
-            else
-            {
+                return;
             }
         }
     }
 
     [HarmonyPatch(typeof(ItemExtensions), nameof(ItemExtensions.GetItemsOfAmount))]
-    internal static class ItemExtensionsGetItemsOfAmountPatch
+    internal static class CollectionPatch
     {
         private static bool Prefix(Inventory inventory, int itemTypeID, int amount, ref UniTask<List<Item>> __result)
         {
-            if (!InventoryBulletUtility.ShouldAugment(inventory, itemTypeID))
-            {
-                return true;
-            }
-
-            __result = InventoryBulletUtility.CollectAugmentedAsync(inventory, itemTypeID, amount);
+            if (amount <= 0 || !InventoryBulletUtility.CanCollect(inventory, itemTypeID)) return true;
+            __result = InventoryBulletUtility.Collect(inventory, itemTypeID, amount);
             return false;
         }
     }
 
-    // Patch TransToReady to refresh HUD after reload completes
     [HarmonyPatch(typeof(ItemAgent_Gun), "TransToReady")]
-    internal static class ItemAgentGunTransToReadyPatch
+    internal static class HudPatch
     {
         private static void Postfix(ItemAgent_Gun __instance)
         {
-
-            // Find the BulletCountHUD and force refresh
-            var hud = UnityEngine.Object.FindObjectOfType<BulletCountHUD>();
-            if (hud != null)
-            {
-                try
-                {
-                    var traverse = Traverse.Create(hud);
-                    traverse.Method("ChangeTotalCount").GetValue();
-                }
-                catch (System.Exception)
-                {
-                }
-            }
+            if (__instance.Holder != null && __instance.Holder == CharacterMainControl.Main)
+                ModBehaviour.RequestHudRefresh();
         }
     }
 }

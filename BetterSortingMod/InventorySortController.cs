@@ -18,42 +18,32 @@ public class InventorySortController : MonoBehaviour
     private RectTransform _containerRect;
     private RectTransform _menuRect;
     private RectTransform _overlayRect;
-    private SortMenuOverlay _overlayComponent;
 
     private bool _uiInitialized;
 
     private static readonly Vector3[] WorldCornersBuffer = new Vector3[4];
 
     private static Sprite triangleSprite;
-    // Global, shared overlay root under GameplayUIManager to simplify z-ordering and scaling
-    private static RectTransform s_globalOverlayRoot;
-    // Cached stripped button template for menu options
     private static Button s_optionTemplate;
-    // removed per-canvas overlayContexts; using global overlay root instead
+    private string _originalName;
+    private float _minWidth, _preferredWidth, _flexibleWidth;
+    private bool _addedLayout;
+    private bool _shopInventory;
+    private bool _shownByMod;
+    private float _nextRetry;
+    private static readonly System.Reflection.FieldInfo SortedEvent = typeof(Inventory).GetField(
+        "onInventorySorted", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
 
-    // removed OverlayContext; using global overlay root instead
-
-    private static RectTransform EnsureGlobalOverlayRoot()
+    internal static void ClearTemplates()
     {
-        if (s_globalOverlayRoot != null)
+        if (s_optionTemplate != null) Destroy(s_optionTemplate.gameObject);
+        if (triangleSprite != null)
         {
-            return s_globalOverlayRoot;
+            Destroy(triangleSprite.texture);
+            Destroy(triangleSprite);
         }
-        var manager = GameplayUIManager.Instance;
-        if (manager == null)
-        {
-            return null;
-        }
-        GameObject rootObj = new GameObject("BetterSortingMod_GlobalOverlayRoot", typeof(RectTransform));
-        s_globalOverlayRoot = rootObj.GetComponent<RectTransform>();
-        s_globalOverlayRoot.SetParent(manager.transform, false);
-        s_globalOverlayRoot.anchorMin = Vector2.zero;
-        s_globalOverlayRoot.anchorMax = Vector2.one;
-        s_globalOverlayRoot.offsetMin = Vector2.zero;
-        s_globalOverlayRoot.offsetMax = Vector2.zero;
-        s_globalOverlayRoot.pivot = new Vector2(0.5f, 0.5f);
-        s_globalOverlayRoot.SetAsLastSibling();
-        return s_globalOverlayRoot;
+        s_optionTemplate = null;
+        triangleSprite = null;
     }
 
     private static Button GetOrCreateOptionTemplate(Button sourceButton)
@@ -69,6 +59,7 @@ public class InventorySortController : MonoBehaviour
         // Build a stripped, neutral option template from the source button only once
         Button template = UnityEngine.Object.Instantiate(sourceButton);
         template.gameObject.name = "BetterSortOptionTemplate";
+        template.onClick = new Button.ButtonClickedEvent();
         template.gameObject.SetActive(false);
         var rect = template.GetComponent<RectTransform>();
         rect.localScale = Vector3.one;
@@ -144,20 +135,60 @@ public class InventorySortController : MonoBehaviour
     private void OnDestroy()
     {
         HideMenu();
+        if (_overlayRect != null) OverlayService.DestroyLayer(_overlayRect);
+    }
+
+    internal void Detach()
+    {
+        enabled = false;
+        if (_containerRect != null && _actionButton != null && _containerRect.parent != null)
+        {
+            var rect = (RectTransform)_actionButton.transform;
+            rect.SetParent(_containerRect.parent, false);
+            rect.SetSiblingIndex(_containerRect.GetSiblingIndex());
+            CopyRectTransform(_containerRect, rect);
+            if (_originalName != null) rect.name = _originalName;
+            if (_shownByMod) rect.gameObject.SetActive(false);
+            var layout = rect.GetComponent<LayoutElement>();
+            if (layout != null)
+            {
+                if (_addedLayout) Destroy(layout);
+                else
+                {
+                    layout.minWidth = _minWidth;
+                    layout.preferredWidth = _preferredWidth;
+                    layout.flexibleWidth = _flexibleWidth;
+                }
+            }
+        }
+        if (_containerRect != null)
+        {
+            _containerRect.gameObject.SetActive(false);
+            Destroy(_containerRect.gameObject);
+        }
+        Destroy(this);
+    }
+
+    private void LateUpdate()
+    {
+        if (_display == null) return;
+        if (!_uiInitialized || _overlayRect == null)
+        {
+            if (Time.unscaledTime < _nextRetry) return;
+            _nextRetry = Time.unscaledTime + 0.5f;
+            EnsureUi();
+        }
+        if (_uiInitialized) SyncVisibility();
     }
 
     private void EnsureUi()
     {
-        if (_uiInitialized)
-        {
-            return;
-        }
-        if (_display == null || _display.sortButton == null)
-        {
-            return;
-        }
-        BuildButtonContainer(_display.sortButton);
+        if (_uiInitialized && _overlayRect != null) return;
+        if (_display == null || _display.sortButton == null || GameplayUIManager.Instance == null) return;
+        if (_containerRect == null) BuildButtonContainer(_display.sortButton);
+        if (_containerRect == null || _actionButton == null) return;
         EnsureOverlayAndMenu();
+        if (_menuRect == null) return;
         BuildMenuOptions();
         _uiInitialized = true;
     }
@@ -188,31 +219,16 @@ public class InventorySortController : MonoBehaviour
             baseHeight = 52f;
         }
         // Reuse existing container if present to avoid duplicate clones on reopen
-        Transform existingContainer = parentRect.Find("BetterSortButtonContainer");
-        if (existingContainer != null)
+        // Never reuse another display's buttons, even if they share a parent.
+        _originalName = originalButton.name;
+        _shopInventory = _display.GetComponentInParent<Duckov.Economy.UI.StockShopView>(true) != null;
+        var previousLayout = originalRect.GetComponent<LayoutElement>();
+        _addedLayout = previousLayout == null;
+        if (previousLayout != null)
         {
-            _containerRect = existingContainer.GetComponent<RectTransform>();
-            _containerRect.SetSiblingIndex(siblingIndex);
-            // Find existing metrics and action clones by name
-            Transform metricsT = existingContainer.Find("BetterSortMetricButton");
-            if (metricsT != null) _metricsButton = metricsT.GetComponent<Button>();
-            Transform actionT = existingContainer.Find("BetterSortActionButton");
-            if (actionT != null) _actionButton = actionT.GetComponent<Button>();
-            if (_metricsButton != null)
-            {
-                _metricsButton.onClick.RemoveAllListeners();
-                _metricsButton.onClick.AddListener(ToggleMenu);
-                EnsureMetricsIcon();
-                UpdateMetricsIcon(expanded: false);
-            }
-            if (_actionButton != null)
-            {
-                _actionButton.onClick.RemoveAllListeners();
-                _actionButton.onClick.AddListener(RunVanillaSort);
-            }
-            // Keep the original sort button active; it serves as the action button
-            originalRect.gameObject.SetActive(true);
-            return;
+            _minWidth = previousLayout.minWidth;
+            _preferredWidth = previousLayout.preferredWidth;
+            _flexibleWidth = previousLayout.flexibleWidth;
         }
 
         GameObject containerObject = new GameObject("BetterSortButtonContainer", typeof(RectTransform), typeof(HorizontalLayoutGroup));
@@ -233,8 +249,6 @@ public class InventorySortController : MonoBehaviour
         fitter.horizontalFit = ContentSizeFitter.FitMode.Unconstrained;
         fitter.verticalFit = ContentSizeFitter.FitMode.Unconstrained;
         CopyLayoutElement(originalRect, _containerRect);
-        var __relay = ActiveStateRelay.Ensure(_containerRect.gameObject);
-        __relay.Configure(() => SyncVisibility(), () => SyncVisibility(), invokeImmediately: true);
 
         _metricsButton = CreateButtonFromSource("BetterSortMetricButton", _containerRect, originalButton);
         _metricsButton.onClick.RemoveAllListeners();
@@ -259,8 +273,7 @@ public class InventorySortController : MonoBehaviour
         originalRect.SetSiblingIndex(1);
         originalRect.gameObject.name = "BetterSortActionButton";
         _actionButton = originalButton;
-        _actionButton.onClick.RemoveAllListeners();
-        _actionButton.onClick.AddListener(RunVanillaSort);
+        // Keep the original game and third-party button listeners intact.
         LayoutElement actionLayout = RequireLayoutElement(originalRect.gameObject);
         actionLayout.flexibleWidth = 0f;
         float spacing = layout.spacing;
@@ -313,7 +326,6 @@ public class InventorySortController : MonoBehaviour
         {
             return;
         }
-        Canvas sourceCanvas = _actionButton != null ? _actionButton.GetComponentInParent<Canvas>() : GetComponentInParent<Canvas>();
         var globalRoot = OverlayService.EnsureRoot();
         if (globalRoot == null)
         {
@@ -328,7 +340,6 @@ public class InventorySortController : MonoBehaviour
             return;
         }
         _overlayRect = created.layer.Root;
-        _overlayComponent = created.layer.DismissOverlay;
         _menuRect = created.contentRect;
         LayoutElement menuLayoutElement = _menuRect.GetComponent<LayoutElement>();
         if (menuLayoutElement == null)
@@ -646,7 +657,7 @@ public class InventorySortController : MonoBehaviour
         {
             return;
         }
-        var globalRoot = EnsureGlobalOverlayRoot();
+        var globalRoot = OverlayService.EnsureRoot();
         if (_overlayRect != null && globalRoot != null && _overlayRect.parent as RectTransform != globalRoot)
         {
             _overlayRect.SetParent(globalRoot, false);
@@ -739,78 +750,46 @@ public class InventorySortController : MonoBehaviour
 
     private void ApplyMetricSort(string label, Func<Item, double> selector, bool descending)
     {
-        if (_display == null)
+        if (_display == null || !_display.Editable) return;
+        var inventory = _display.Target;
+        if (inventory == null || inventory.Loading) return;
+        try
         {
-            return;
-        }
-        Inventory inventory = _display.Target;
-        if (inventory == null || inventory.Loading)
-        {
-            return;
-        }
-        HashSet<int> locked = new HashSet<int>(inventory.lockedIndexes);
-        List<int> unlockedIndices = new List<int>();
-        List<UnlockedEntry> entries = new List<UnlockedEntry>();
-        int capacity = inventory.Capacity;
-        for (int i = 0; i < capacity; i++)
-        {
-            if (locked.Contains(i))
-            {
-                continue;
-            }
-            Item item = inventory.GetItemAt(i);
-            unlockedIndices.Add(i);
-            entries.Add(new UnlockedEntry(item, i));
-        }
-        if (entries.Count == 0)
-        {
-            return;
-        }
-        entries.Sort((a, b) => CompareEntries(a, b, selector, descending));
-        ApplySortedEntries(inventory, unlockedIndices, entries);
-    }
+            if (!SlotOrdering.Apply(inventory.Content, inventory.Capacity, inventory.lockedIndexes,
+                item => item == null, selector, descending)) return;
 
-    private void ApplySortedEntries(Inventory inventory, List<int> unlockedIndices, List<UnlockedEntry> sortedEntries)
-    {
-        for (int i = unlockedIndices.Count - 1; i >= 0; i--)
-        {
-            int index = unlockedIndices[i];
-            Item current = inventory.GetItemAt(index);
-            if (current == null)
-            {
-                continue;
-            }
-            inventory.RemoveAt(index, out _);
+            // Match Inventory.Sort's final UI notification without destroying item ownership.
+            var listeners = SortedEvent?.GetValue(inventory) as Action<Inventory>;
+            if (listeners != null) listeners(inventory);
+            else _display.OnTargetSorted(inventory);
         }
-        for (int i = 0; i < unlockedIndices.Count && i < sortedEntries.Count; i++)
+        catch (Exception ex)
         {
-            Item item = sortedEntries[i].Item;
-            int targetIndex = unlockedIndices[i];
-            if (item == null)
-            {
-                continue;
-            }
-            inventory.AddAt(item, targetIndex);
+            Debug.LogError($"[BetterSortingMod] {label}: {ex}");
         }
     }
 
     private void SyncVisibility()
     {
-        if (_containerRect == null || _actionButton == null)
+        if (_containerRect == null || _actionButton == null || _metricsButton == null) return;
+        // 2.3.30 sets showSortButton=false on all three editable trade inventories.
+        // The game's listener is still attached to the original button.
+        bool editable = _display != null && _display.Editable;
+        if (_shopInventory && editable && !_actionButton.gameObject.activeSelf)
         {
-            return;
+            _actionButton.gameObject.SetActive(true);
+            _shownByMod = true;
         }
-        bool visible = _containerRect.parent != null && _containerRect.parent.gameObject.activeInHierarchy;
+        if (!editable && _shownByMod)
+        {
+            _actionButton.gameObject.SetActive(false);
+            _shownByMod = false;
+        }
+        bool visible = editable && _actionButton.gameObject.activeSelf;
         if (_containerRect.gameObject.activeSelf != visible)
-        {
             _containerRect.gameObject.SetActive(visible);
-        }
-        if (_metricsButton != null) _metricsButton.gameObject.SetActive(visible);
-        if (_actionButton != null) _actionButton.gameObject.SetActive(visible);
-        if (!visible)
-        {
-            HideMenu();
-        }
+        if (_metricsButton.gameObject.activeSelf != visible) _metricsButton.gameObject.SetActive(visible);
+        if (!visible && _overlayRect != null && _overlayRect.gameObject.activeSelf) HideMenu();
     }
 
     private static void CopyRectTransform(RectTransform source, RectTransform destination)
@@ -885,57 +864,6 @@ public class InventorySortController : MonoBehaviour
             return double.MinValue;
         }
         return (double)item.Value * Math.Max(1, item.MaxStackCount);
-    }
-
-    private static int CompareEntries(UnlockedEntry a, UnlockedEntry b, Func<Item, double> selector, bool descending)
-    {
-        bool aNull = a.Item == null;
-        bool bNull = b.Item == null;
-        if (aNull && bNull)
-        {
-            return a.OriginalIndex.CompareTo(b.OriginalIndex);
-        }
-        if (aNull)
-        {
-            return 1;
-        }
-        if (bNull)
-        {
-            return -1;
-        }
-        double valueA = selector(a.Item);
-        double valueB = selector(b.Item);
-        if (double.IsNaN(valueA))
-        {
-            valueA = 0d;
-        }
-        if (double.IsNaN(valueB))
-        {
-            valueB = 0d;
-        }
-        int comparison = valueA.CompareTo(valueB);
-        if (descending)
-        {
-            comparison = -comparison;
-        }
-        if (comparison != 0)
-        {
-            return comparison;
-        }
-        return a.OriginalIndex.CompareTo(b.OriginalIndex);
-    }
-
-    private readonly struct UnlockedEntry
-    {
-        public UnlockedEntry(Item item, int originalIndex)
-        {
-            Item = item;
-            OriginalIndex = originalIndex;
-        }
-
-        public Item Item { get; }
-
-        public int OriginalIndex { get; }
     }
 
     private readonly struct LocalizedText

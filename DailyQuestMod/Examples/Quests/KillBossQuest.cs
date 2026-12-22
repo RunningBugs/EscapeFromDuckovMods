@@ -7,7 +7,7 @@ namespace DailyQuestMod.Examples.Quests
     /// <summary>
     /// Daily quest to kill boss enemies
     /// Uses event-driven mode, subscribes to Health.OnDead event
-    /// Checks for boss type using characterIconType
+    /// Use the game's kill-statistics flag.
     /// </summary>
     public class KillBossQuest : SimpleEventQuest
     {
@@ -105,12 +105,7 @@ namespace DailyQuestMod.Examples.Quests
                 if (character == null)
                     return false;
 
-                var preset = character.characterPreset;
-                if (preset == null)
-                    return false;
-
-                // Check if character icon type is boss
-                return preset.characterIconType == CharacterIconTypes.boss;
+                return character.isBossCharacter;
             }
             catch (Exception e)
             {

@@ -16,9 +16,14 @@ public class ModBehaviour : Duckov.Modding.ModBehaviour
         Debug.Log("BetterSortingMod loaded");
     }
 
-    private void OnEnable()
+    protected override void OnAfterSetup()
     {
         ModLocalization.Initialize(info.path);
+        QueueScan();
+    }
+
+    private void OnEnable()
+    {
 
         SceneManager.sceneLoaded += OnSceneLoaded;
         View.OnActiveViewChanged += OnActiveViewChanged;
@@ -29,7 +34,11 @@ public class ModBehaviour : Duckov.Modding.ModBehaviour
     {
         SceneManager.sceneLoaded -= OnSceneLoaded;
         View.OnActiveViewChanged -= OnActiveViewChanged;
-        CleanupMissingControllers();
+        foreach (var controller in _controllers)
+            if (controller != null) controller.Detach();
+        _controllers.Clear();
+        InventorySortController.ClearTemplates();
+        OverlayService.Shutdown();
     }
 
     private void Update()

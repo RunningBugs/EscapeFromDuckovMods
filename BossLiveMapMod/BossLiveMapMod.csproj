@@ -28,16 +28,6 @@
     </Reference>
   </ItemGroup>
 
-  <ItemGroup>
-    <PackageReference Include="Krafs.Publicizer" Version="2.3.0" PrivateAssets="all" />
-  </ItemGroup>
-
-  <ItemGroup>
-    <Publicize Include="TeamSoda.Duckov.Core:CharacterSpawnerRoot.createdCharacters" />
-    <Publicize Include="TeamSoda.Duckov.Core:CharacterRandomPreset.characterIconType" />
-    <Publicize Include="TeamSoda.Duckov.Core:CharacterRandomPreset.team" />
-  </ItemGroup>
-
   <Target Name="CopyToReleaseExample" AfterTargets="Build" Condition="'$(Configuration)' == 'Release'">
     <MakeDir Directories="$(ReleaseExampleDir)" />
     <Copy SourceFiles="$(TargetPath)" DestinationFiles="$(ReleaseExampleDir)/$(AssemblyName).dll" SkipUnchangedFiles="true" />

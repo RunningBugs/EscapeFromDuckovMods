@@ -24,6 +24,12 @@
     </Reference>
   </ItemGroup>
 
+  <ItemGroup>
+    <PackageReference Include="Krafs.Publicizer" Version="2.3.0" PrivateAssets="all" />
+    <Publicize Include="TeamSoda.Duckov.Core:Duckov.UI.HealthBarManager.GetActiveHealthBar" />
+    <Publicize Include="TeamSoda.Duckov.Core:Duckov.UI.HealthBar.fill" />
+  </ItemGroup>
+
   <Target Name="CopyToReleaseExample" AfterTargets="Build" Condition="'$(Configuration)' == 'Release'">
     <MakeDir Directories="$(ReleaseExampleDir)" />
     <Copy SourceFiles="$(TargetPath)" DestinationFiles="$(ReleaseExampleDir)/$(AssemblyName).dll" SkipUnchangedFiles="true" />

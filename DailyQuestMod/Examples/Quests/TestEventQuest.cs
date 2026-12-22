@@ -91,6 +91,7 @@ namespace DailyQuestMod.Examples.Quests
             // Cleanup - destroy the component, not the manager GameObject
             if (updateHost != null)
             {
+                updateHost.enabled = false;
                 GameObject.Destroy(updateHost);
                 updateHost = null;
             }
@@ -103,6 +104,7 @@ namespace DailyQuestMod.Examples.Quests
             // Cleanup - destroy the component, not the manager GameObject
             if (updateHost != null)
             {
+                updateHost.enabled = false;
                 GameObject.Destroy(updateHost);
                 updateHost = null;
             }
@@ -127,51 +129,12 @@ namespace DailyQuestMod.Examples.Quests
         private class InputListener : MonoBehaviour
         {
             public event Action OnSpacePressed;
-            private int updateCount = 0;
-            private float nextLog = 0f;
-
-            private void Awake()
-            {
-                Debug.Log($"[TestEventQuest.InputListener] Awake called! GameObject: {gameObject.name}, enabled: {enabled}, Time.time: {Time.time:F1}");
-            }
-
-            private void Start()
-            {
-                Debug.Log($"[TestEventQuest.InputListener] Start called! GameObject: {gameObject.name}, enabled: {enabled}, activeInHierarchy: {gameObject.activeInHierarchy}, Time.time: {Time.time:F1}");
-                nextLog = Time.time + 5f;
-            }
-
             private void Update()
             {
-                updateCount++;
-
-                // Log every 5 seconds to verify Update is running
-                if (Time.time >= nextLog)
-                {
-                    nextLog = Time.time + 5f;
-                    Debug.Log($"[TestEventQuest.InputListener] HEARTBEAT: Update running, calls: {updateCount}, Time.time: {Time.time:F1}");
-                }
-
-                if (Input.GetKeyDown(KeyCode.Space))
-                {
-                    Debug.Log($"[TestEventQuest.InputListener] ===== SPACEBAR DETECTED ===== in Update()! updateCount: {updateCount}");
+                var keyboard = UnityEngine.InputSystem.Keyboard.current;
+                if (LevelManager.LevelInited && !GameManager.Paused && keyboard != null &&
+                    keyboard.spaceKey.wasPressedThisFrame)
                     OnSpacePressed?.Invoke();
-                }
-            }
-
-            private void OnEnable()
-            {
-                Debug.Log($"[TestEventQuest.InputListener] OnEnable called! Time.time: {Time.time:F1}");
-            }
-
-            private void OnDisable()
-            {
-                Debug.Log($"[TestEventQuest.InputListener] OnDisable called!");
-            }
-
-            private void OnDestroy()
-            {
-                Debug.Log($"[TestEventQuest.InputListener] GameObject being destroyed, updateCount: {updateCount}");
             }
         }
     }

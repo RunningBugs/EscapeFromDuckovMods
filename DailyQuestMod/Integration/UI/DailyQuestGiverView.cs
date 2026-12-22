@@ -216,6 +216,9 @@ namespace DailyQuestMod.Integration.UI
                     {
                         string status = quest.IsCompleted() ? "Ready to complete!" : "In progress...";
                         GUILayout.Label($"Status: {status}", labelStyle);
+                        if (quest is DailyQuestMod.Examples.Quests.SubmitItemsQuest submission &&
+                            GUILayout.Button("Submit items", buttonStyle))
+                            submission.SubmitItems();
                     }
 
                     GUILayout.EndVertical();
@@ -247,6 +250,7 @@ namespace DailyQuestMod.Integration.UI
 
         public void Open()
         {
+            if (open) { RefreshQuestList(); return; }
             open = true;
 
             Debug.Log("[DailyQuestGiverView] Opening view");
@@ -260,6 +264,7 @@ namespace DailyQuestMod.Integration.UI
 
         public void Close()
         {
+            if (!open) return;
             open = false;
 
             Debug.Log("[DailyQuestGiverView] Closing view");

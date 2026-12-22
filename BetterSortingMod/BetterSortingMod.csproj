@@ -34,8 +34,7 @@
 
   <ItemGroup>
     <Publicize Include="TeamSoda.Duckov.Core:Duckov.UI.InventoryDisplay.sortButton" />
-    <Publicize Include="TeamSoda.Duckov.Core:Duckov.UI.InventoryDisplay.OnSortButtonClicked()" />
-    <Publicize Include="TeamSoda.Duckov.Core:Duckov.UI.InventoryDisplay.OnTargetSorted(ItemStatsSystem.Inventory)" />
+    <Publicize Include="TeamSoda.Duckov.Core:Duckov.UI.InventoryDisplay.OnTargetSorted" />
   </ItemGroup>
 
   <Target Name="CopyToReleaseExample" AfterTargets="Build" Condition="'$(Configuration)' == 'Release'">

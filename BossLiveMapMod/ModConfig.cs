@@ -23,7 +23,9 @@ namespace BossLiveMapMod
         internal static float UiScale { get; private set; } = 1f;      // 0.5..2.0
         internal static bool UiScaleAuto { get; private set; } = true;
         internal static float BossFontScale { get; private set; } = 1f; // 0.1..1.5
+        internal static int HighValueLootThreshold { get; private set; } = 1000;
 
+        // Layer enable/disable settings
         // Pending values read from config file watcher (applied on next Update cycle)
         internal static bool PendingShowNearbyEnemies { get; private set; }
         internal static bool PendingShowAllEnemies { get; private set; }
@@ -36,7 +38,9 @@ namespace BossLiveMapMod
         internal static float PendingUiScale { get; private set; }
         internal static bool PendingUiScaleAuto { get; private set; }
         internal static float PendingBossFontScale { get; private set; }
+        internal static int PendingHighValueLootThreshold { get; private set; }
 
+        // Pending layer settings
         internal static bool HasPendingUpdate { get; private set; }
 
         private static FileSystemWatcher _watcher;
@@ -62,6 +66,7 @@ namespace BossLiveMapMod
                 PendingUiScale = UiScale;
                 PendingUiScaleAuto = UiScaleAuto;
                 PendingBossFontScale = BossFontScale;
+                PendingHighValueLootThreshold = HighValueLootThreshold;
 
                 if (!File.Exists(_configPath))
                 {
@@ -70,7 +75,7 @@ namespace BossLiveMapMod
                 }
                 else
                 {
-                    if (TryReadConfig(out var parsedNearby, out var parsedAll, out var parsedLive, out var parsedMarkers, out var parsedBossList, out var parsedNearbyOnly, out var parsedMarkerNames, out var parsedTransparency, out var parsedUiScale, out var parsedUiScaleAuto, out var parsedBossFontScale))
+                    if (TryReadConfig(out var parsedNearby, out var parsedAll, out var parsedLive, out var parsedMarkers, out var parsedBossList, out var parsedNearbyOnly, out var parsedMarkerNames, out var parsedTransparency, out var parsedUiScale, out var parsedUiScaleAuto, out var parsedBossFontScale, out var parsedHighValueLootThreshold))
                     {
                         PendingShowNearbyEnemies = parsedNearby;
                         PendingShowAllEnemies = parsedAll;
@@ -83,6 +88,7 @@ namespace BossLiveMapMod
                         PendingUiScale = parsedUiScale;
                         PendingUiScaleAuto = parsedUiScaleAuto;
                         PendingBossFontScale = parsedBossFontScale;
+                        PendingHighValueLootThreshold = parsedHighValueLootThreshold;
                     }
                 }
 
@@ -98,6 +104,7 @@ namespace BossLiveMapMod
                 UiScale = PendingUiScale;
                 UiScaleAuto = PendingUiScaleAuto;
                 BossFontScale = PendingBossFontScale;
+                HighValueLootThreshold = PendingHighValueLootThreshold;
                 if (UiScaleAuto)
                 {
                     var autoScale = ComputeAutoUiScale();
@@ -268,6 +275,7 @@ namespace BossLiveMapMod
                     "UiScale=" + UiScale.ToString("0.00", CultureInfo.InvariantCulture),
                     $"UiScaleAuto={UiScaleAuto}",
                     "BossFontScale=" + BossFontScale.ToString("0.00", CultureInfo.InvariantCulture),
+                    $"HighValueLootThreshold={HighValueLootThreshold}",
                 });
 
                 _lastWriteTimeUtc = File.Exists(_configPath) ? File.GetLastWriteTimeUtc(_configPath) : DateTime.UtcNow;
@@ -300,7 +308,7 @@ namespace BossLiveMapMod
         }
 
         // Parse the config file and return parsed values for all keys.
-        private static bool TryReadConfig(out bool showNearbyEnemies, out bool showAllEnemies, out bool showLivePositions, out bool showMarkers, out bool showBossList, out bool showNearbyOnly, out bool showMarkerNames, out float transparency, out float uiScale, out bool uiScaleAuto, out float bossFontScale)
+        private static bool TryReadConfig(out bool showNearbyEnemies, out bool showAllEnemies, out bool showLivePositions, out bool showMarkers, out bool showBossList, out bool showNearbyOnly, out bool showMarkerNames, out float transparency, out float uiScale, out bool uiScaleAuto, out float bossFontScale, out int highValueLootThreshold)
         {
             showNearbyEnemies = ShowNearbyEnemies;
             showAllEnemies = ShowAllEnemies;
@@ -313,6 +321,7 @@ namespace BossLiveMapMod
             uiScale = UiScale;
             uiScaleAuto = UiScaleAuto;
             bossFontScale = BossFontScale;
+            highValueLootThreshold = HighValueLootThreshold;
 
             EnsurePath();
             if (!File.Exists(_configPath))
@@ -391,6 +400,11 @@ namespace BossLiveMapMod
                         {
                             bossFontScale = Math.Max(0.1f, Math.Min(1.5f, parsedBossFontScale));
                         }
+                        else if (string.Equals(key, "HighValueLootThreshold", StringComparison.OrdinalIgnoreCase)
+                            && int.TryParse(value, out var parsedHighValueLootThreshold))
+                        {
+                            highValueLootThreshold = parsedHighValueLootThreshold;
+                        }
                     }
                     return true;
                 }
@@ -426,6 +440,18 @@ namespace BossLiveMapMod
             {
                 return 1f;
             }
+        }
+
+        internal static void StopWatching()
+        {
+            var watcher = _watcher;
+            _watcher = null;
+            if (watcher == null) return;
+            watcher.EnableRaisingEvents = false;
+            watcher.Changed -= OnConfigFileChanged;
+            watcher.Created -= OnConfigFileChanged;
+            watcher.Renamed -= OnConfigFileChanged;
+            watcher.Dispose();
         }
 
         private static void EnsureWatcher()
@@ -469,7 +495,7 @@ namespace BossLiveMapMod
 
                 _lastWriteTimeUtc = writeTime;
 
-                if (TryReadConfig(out var parsedNearby, out var parsedAll, out var parsedLive, out var parsedMarkers, out var parsedBossList, out var parsedNearbyOnly, out var parsedMarkerNames, out var parsedTransparency, out var parsedUiScale, out var parsedUiScaleAuto, out var parsedBossFontScale))
+                if (TryReadConfig(out var parsedNearby, out var parsedAll, out var parsedLive, out var parsedMarkers, out var parsedBossList, out var parsedNearbyOnly, out var parsedMarkerNames, out var parsedTransparency, out var parsedUiScale, out var parsedUiScaleAuto, out var parsedBossFontScale, out var parsedHighValueLootThreshold))
                 {
                     PendingShowNearbyEnemies = parsedNearby;
                     PendingShowAllEnemies = parsedAll;
@@ -482,6 +508,7 @@ namespace BossLiveMapMod
                     PendingBossFontScale = parsedBossFontScale;
                     PendingUiScale = parsedUiScale;
                     PendingUiScaleAuto = parsedUiScaleAuto;
+                    PendingHighValueLootThreshold = parsedHighValueLootThreshold;
                     HasPendingUpdate = true;
                 }
             }
@@ -506,6 +533,7 @@ namespace BossLiveMapMod
             ShowMarkerNames = PendingShowMarkerNames;
             Transparency = PendingTransparency;
             BossFontScale = PendingBossFontScale;
+            HighValueLootThreshold = PendingHighValueLootThreshold;
             UiScaleAuto = PendingUiScaleAuto;
             if (UiScaleAuto)
             {

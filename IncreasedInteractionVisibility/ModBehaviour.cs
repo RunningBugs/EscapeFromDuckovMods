@@ -1,165 +1,137 @@
+using System.Collections.Generic;
+using HarmonyLib;
 using UnityEngine;
 using UnityEngine.Rendering;
-using HarmonyLib;
 
 namespace IncreasedInteractionVisibility
 {
-    /// <summary>
-    /// Increases the visibility distance of interaction markers/dots in the world.
-    /// Makes it easier to see interactable objects from further away.
-    /// Uses Harmony to patch InteractableBase.ActiveMarker() to modify markers as they spawn.
-    /// </summary>
     public class ModBehaviour : Duckov.Modding.ModBehaviour
     {
-        private const float MARKER_VISIBILITY_FAR = 30f;  // Distance where marker is fully visible
-        private const float MARKER_VISIBILITY_NEAR = 30f;  // Distance where marker starts to appear
-        private const string HARMONY_ID = "com.duckov.increasedinteractionvisibility";
-
+        private const string HarmonyId = "com.duckov.increasedinteractionvisibility";
+        private static ModBehaviour instance;
         private Harmony harmony;
+        private readonly Dictionary<Material, Material> replacements = new Dictionary<Material, Material>();
+        private readonly Dictionary<Material, Material> originals = new Dictionary<Material, Material>();
+        private readonly HashSet<Renderer> modified = new HashSet<Renderer>();
+        private readonly HashSet<InteractablePickup> forced = new HashSet<InteractablePickup>();
 
         private void OnEnable()
         {
-            if (harmony != null)
+            if (harmony != null) return;
+            instance = this;
+            harmony = new Harmony(HarmonyId);
+            try
             {
-                return;
+                harmony.PatchAll(typeof(ModBehaviour).Assembly);
+                foreach (var pickup in FindObjectsOfType<InteractablePickup>()) ShowPickup(pickup);
+                foreach (var marker in FindObjectsOfType<InteractMarker>()) Process(marker);
+                UnityEngine.SceneManagement.SceneManager.sceneUnloaded += AfterUnload;
             }
+            catch
+            {
+                OnDisable();
+                throw;
+            }
+        }
 
-            // Create and apply Harmony patches
-            harmony = new Harmony(HARMONY_ID);
-            harmony.PatchAll(typeof(ModBehaviour).Assembly);
-
-            // Process any existing markers in the scene
-            ProcessAllExistingMarkers();
+        private void AfterUnload(UnityEngine.SceneManagement.Scene _)
+        {
+            modified.RemoveWhere(r => r == null);
+            forced.RemoveWhere(p => p == null);
         }
 
         private void OnDisable()
         {
-            // Unpatch when mod is deactivated
-            if (harmony == null)
-            {
-                return;
-            }
-
-            harmony.UnpatchAll(harmony.Id);
+            if (instance == this) instance = null;
+            UnityEngine.SceneManagement.SceneManager.sceneUnloaded -= AfterUnload;
+            harmony?.UnpatchAll(harmony.Id);
             harmony = null;
+            foreach (var pickup in forced)
+                if (pickup != null && pickup.MarkerActive) pickup.MarkerActive = false;
+            forced.Clear();
+
+            foreach (var renderer in modified)
+            {
+                if (renderer == null) continue;
+                var materials = renderer.sharedMaterials;
+                bool changed = false;
+                for (int i = 0; i < materials.Length; i++)
+                {
+                    if (materials[i] == null || !originals.TryGetValue(materials[i], out var original)) continue;
+                    materials[i] = original;
+                    changed = true;
+                }
+                if (changed) renderer.sharedMaterials = materials;
+            }
+            modified.Clear();
+            foreach (var copy in replacements.Values)
+                if (copy != null) Destroy(copy);
+            originals.Clear();
+            replacements.Clear();
         }
 
-        private void ProcessAllExistingMarkers()
+        private void ShowPickup(InteractablePickup pickup)
         {
-            // Find all existing markers in the scene and process them
-            InteractMarker[] markers = UnityEngine.Object.FindObjectsOfType<InteractMarker>();
+            if (pickup == null || !pickup.isActiveAndEnabled || pickup.MarkerActive) return;
+            if (pickup.ItemAgent == null || pickup.ItemAgent.Item == null) return;
+            pickup.MarkerActive = true;
+            forced.Add(pickup);
+        }
 
-            foreach (InteractMarker marker in markers)
+        private void Process(InteractMarker marker)
+        {
+            if (marker == null) return;
+            foreach (var renderer in marker.GetComponentsInChildren<Renderer>(true))
             {
-                if (marker != null && marker.gameObject != null)
+                if (renderer == null) continue;
+                var materials = renderer.sharedMaterials;
+                bool changed = false;
+                for (int i = 0; i < materials.Length; i++)
                 {
-                    InteractableBase_ActiveMarker_Patch.ProcessMarker(marker);
+                    var source = materials[i];
+                    if (source == null || originals.ContainsKey(source)) continue;
+                    if (!source.HasProperty("_Near") && !source.HasProperty("_Far")) continue;
+                    if (!replacements.TryGetValue(source, out var copy) || copy == null)
+                    {
+                        // One private copy per source, with a non-zero fade interval.
+                        copy = new Material(source) { hideFlags = HideFlags.DontSave };
+                        if (copy.HasProperty("_Near")) copy.SetFloat("_Near", 29f);
+                        if (copy.HasProperty("_Far")) copy.SetFloat("_Far", 30f);
+                        if (copy.HasProperty("_ZTest")) copy.SetInt("_ZTest", (int)CompareFunction.Always);
+                        copy.renderQueue = 4000 + Mathf.Clamp(source.renderQueue - 3000, 0, 16);
+                        replacements[source] = copy;
+                        originals[copy] = source;
+                    }
+                    materials[i] = copy;
+                    changed = true;
+                }
+                if (changed)
+                {
+                    renderer.sharedMaterials = materials;
+                    modified.Add(renderer);
                 }
             }
         }
 
-        /// <summary>
-        /// Harmony Postfix patch for InteractableBase.Start()
-        /// If the pickup has a SodaPointLight in its hierarchy, force the interact marker
-        /// visible — overriding the interactMarkerVisible=0 that Start() just applied.
-        /// </summary>
         [HarmonyPatch(typeof(InteractableBase), "Start")]
-        public static class InteractableBase_Start_Patch
+        private static class PickupPatch
         {
-            [HarmonyPostfix]
-            public static void Postfix(InteractableBase __instance)
+            private static void Postfix(InteractableBase __instance)
             {
-                try
-                {
-                    if (__instance is not InteractablePickup) return;
-
-                    __instance.MarkerActive = true;
-                }
-                catch (System.Exception ex)
-                {
-                    Debug.LogWarning($"[IncreasedInteractionVisibility] Failed to force marker on SodaPointLight pickup: {ex.Message}");
-                }
+                if (instance == null || !(__instance is InteractablePickup pickup)) return;
+                try { instance.ShowPickup(pickup); }
+                catch (System.Exception e) { Debug.LogWarning($"[IncreasedInteractionVisibility] Pickup: {e.Message}"); }
             }
         }
 
-        /// <summary>
-        /// Harmony Postfix patch for InteractableBase.ActiveMarker()
-        /// This is called right after a marker is instantiated, allowing us to modify it immediately.
-        /// </summary>
         [HarmonyPatch(typeof(InteractableBase), "ActiveMarker")]
-        public static class InteractableBase_ActiveMarker_Patch
+        private static class MarkerPatch
         {
-            [HarmonyPostfix]
-            public static void Postfix(InteractableBase __instance)
+            private static void Postfix(InteractableBase __instance)
             {
-                try
-                {
-                    // Access the publicized markerObject field
-                    InteractMarker marker = __instance.markerObject;
-
-                    if (marker == null || marker.gameObject == null)
-                    {
-                        return;
-                    }
-
-                    // Modify the marker's materials
-                    ProcessMarker(marker);
-                }
-                catch (System.Exception ex)
-                {
-                    Debug.LogWarning($"[IncreasedInteractionVisibility] Failed to process marker in postfix: {ex.Message}");
-                }
-            }
-
-            public static void ProcessMarker(InteractMarker marker)
-            {
-                try
-                {
-                    // Get all renderers in the marker hierarchy
-                    Renderer[] renderers = marker.GetComponentsInChildren<Renderer>(true);
-
-                    foreach (Renderer renderer in renderers)
-                    {
-                        if (renderer == null) continue;
-
-                        // Get material instances (this creates instances if needed)
-                        Material[] materials = renderer.materials;
-                        bool modified = false;
-
-                        for (int i = 0; i < materials.Length; i++)
-                        {
-                            Material mat = materials[i];
-                            if (mat == null) continue;
-
-                            // Check if material has the distance fade properties
-                            if (mat.HasProperty("_Near"))
-                            {
-                                mat.SetFloat("_Near", MARKER_VISIBILITY_NEAR);
-                                modified = true;
-                            }
-                            if (mat.HasProperty("_Far"))
-                            {
-                                mat.SetFloat("_Far", MARKER_VISIBILITY_FAR);
-                                modified = true;
-                            }
-
-                            // Try to disable depth testing so markers show through walls
-                            mat.SetInt("_ZTest", (int)CompareFunction.Always);
-                            mat.renderQueue = 4000;
-                            modified = true;
-                        }
-
-                        // Update renderer with modified materials if we changed anything
-                        if (modified)
-                        {
-                            renderer.materials = materials;
-                        }
-                    }
-                }
-                catch (System.Exception ex)
-                {
-                    Debug.LogWarning($"[IncreasedInteractionVisibility] Failed to process marker materials: {ex.Message}\n{ex.StackTrace}");
-                }
+                if (instance == null || __instance == null) return;
+                try { instance.Process(__instance.markerObject); }
+                catch (System.Exception e) { Debug.LogWarning($"[IncreasedInteractionVisibility] Marker: {e.Message}"); }
             }
         }
     }

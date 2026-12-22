@@ -5,57 +5,53 @@ namespace ReloadingFromPetBackpackMod
 {
     public class ModBehaviour : Duckov.Modding.ModBehaviour
     {
-        private const string HarmonyId = "ReloadingFromPetBackpackMod";
-        private static Harmony harmonyInstance;
+        private static bool refresh;
+        private BulletCountHUD hud;
+        private float nextLookup;
+        private Harmony harmony;
 
-        private void Awake()
-        {
-            Debug.Log("[ReloadingFromPetBackpackMod] Loaded");
-        }
+        internal static void RequestHudRefresh() => refresh = true;
 
         private void OnEnable()
         {
-            if (harmonyInstance != null)
-            {
-                Debug.Log("[ReloadingFromPetBackpackMod] Harmony already patched, skipping");
-                return;
-            }
+            if (harmony != null) return;
+            harmony = new Harmony("ReloadingFromPetBackpackMod");
+            try { harmony.PatchAll(typeof(ModBehaviour).Assembly); }
+            catch { OnDisable(); throw; }
+            LevelManager.OnAfterLevelInitialized += OnLevelReady;
+            OnLevelReady();
+        }
 
-            Debug.Log("[ReloadingFromPetBackpackMod] Starting to apply Harmony patches...");
-            harmonyInstance = new Harmony(HarmonyId);
+        private void OnLevelReady()
+        {
+            InventoryBulletUtility.Reset();
+            hud = null;
+            nextLookup = 0;
+            refresh = true;
+        }
 
-            try
+        private void LateUpdate()
+        {
+            if (!refresh || !LevelManager.LevelInited) return;
+            if (hud == null || !hud.isActiveAndEnabled)
             {
-                harmonyInstance.PatchAll(typeof(ModBehaviour).Assembly);
-                Debug.Log("[ReloadingFromPetBackpackMod] Harmony patches applied successfully");
-
-                // Verify patches were applied
-                var patches = harmonyInstance.GetPatchedMethods();
-                int count = 0;
-                foreach (var method in patches)
-                {
-                    count++;
-                    Debug.Log($"[ReloadingFromPetBackpackMod] Patched: {method.DeclaringType?.Name}.{method.Name}");
-                }
-                Debug.Log($"[ReloadingFromPetBackpackMod] Total methods patched: {count}");
+                if (Time.unscaledTime < nextLookup) return;
+                nextLookup = Time.unscaledTime + 1f;
+                hud = FindObjectOfType<BulletCountHUD>();
+                if (hud == null) return;
             }
-            catch (System.Exception ex)
-            {
-                Debug.LogError($"[ReloadingFromPetBackpackMod] Failed to apply patches: {ex.Message}");
-                Debug.LogError($"[ReloadingFromPetBackpackMod] Stack trace: {ex.StackTrace}");
-            }
+            refresh = false;
+            hud.ChangeTotalCount();
         }
 
         private void OnDisable()
         {
-            if (harmonyInstance == null)
-            {
-                return;
-            }
-
-            harmonyInstance.UnpatchAll(harmonyInstance.Id);
-            harmonyInstance = null;
-            Debug.Log("[ReloadingFromPetBackpackMod] Harmony patches removed");
+            LevelManager.OnAfterLevelInitialized -= OnLevelReady;
+            InventoryBulletUtility.Reset();
+            hud = null;
+            refresh = false;
+            harmony?.UnpatchAll(harmony.Id);
+            harmony = null;
         }
     }
 }

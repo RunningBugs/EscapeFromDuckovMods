@@ -25,7 +25,7 @@ namespace CarrySlotShortcutMod
                 return;
             }
 
-            if (item.Tags.Contains("Weapon"))
+            if (item.IsBeingDestroyed || item.Tags.Contains("Weapon"))
             {
                 return;
             }
@@ -57,7 +57,7 @@ namespace CarrySlotShortcutMod
                 return;
             }
 
-            Item candidate = CarrySlotShortcutHelper.FindAllowedItemByType(__instance, index, typeId);
+            Item candidate = CarrySlotShortcutHelper.FindAllowedItemByType(__instance, index, typeId, ShortcutPersistence.PreferPet(index, typeId));
             if (candidate == null)
             {
                 return;
@@ -83,38 +83,21 @@ namespace CarrySlotShortcutMod
                 return false;
             }
 
+            if (eventData.pointerDrag == null) return false;
+            var source = eventData.pointerDrag.GetComponent<IItemDragSource>();
+            if (source == null || !source.IsEditable()) return true;
+            var item = source.GetItem();
+            // Let the game handle ordinary drops, including moving storage items.
+            if (!CarrySlotShortcutHelper.IsInPetInventory(item)) return true;
             eventData.Use();
-
-            IItemDragSource dragSource = eventData.pointerDrag == null ? null : eventData.pointerDrag.GetComponent<IItemDragSource>();
-            if (dragSource == null || !dragSource.IsEditable())
-            {
-                return false;
-            }
-
-            Item item = dragSource.GetItem();
-            if (item == null)
-            {
-                return false;
-            }
-
-            bool allowedRemotely = CarrySlotShortcutHelper.BelongsToAllowedInventories(item);
-
-            if (!allowedRemotely && !ItemUtilities.IsInPlayerCharacter(item))
-            {
-                ItemUtilities.SendToPlayer(item, dontMerge: false, sendToStorage: false);
-            }
-
+            var old = ItemShortcut.Get(__instance.index);
             if (ItemShortcut.Set(__instance.index, item))
             {
-                ShortcutPersistence.Remember(__instance.index, item);
+                if (source is ItemShortcutEditorEntry other && other != __instance && old != null)
+                    ItemShortcut.Set(other.index, old);
                 __instance.Refresh();
                 AudioManager.Post("UI/click");
             }
-            else
-            {
-                ShortcutPersistence.Forget(__instance.index);
-            }
-
             return false;
         }
     }

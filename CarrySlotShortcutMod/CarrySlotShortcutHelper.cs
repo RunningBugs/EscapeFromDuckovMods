@@ -1,4 +1,3 @@
-using System.Collections.Generic;
 using Duckov;
 using ItemStatsSystem;
 
@@ -8,132 +7,56 @@ namespace CarrySlotShortcutMod
     {
         internal static bool BelongsToAllowedInventories(Item item)
         {
-            if (item == null)
-            {
-                return false;
-            }
+            var main = CharacterMainControl.Main;
+            if (main == null || main.CharacterItem == null || item == null || item.IsBeingDestroyed) return false;
+            return (item != main.CharacterItem && item.GetRoot() == main.CharacterItem) || IsInPetInventory(item);
+        }
 
-            if (ItemUtilities.IsInPlayerCharacter(item))
+        internal static bool IsInPetInventory(Item item)
+        {
+            var inventory = PetProxy.PetInventory;
+            if (inventory == null) return false;
+            for (int depth = 0; item != null && depth < 64; depth++, item = item.ParentItem)
+                if (item.InInventory == inventory) return true;
+            return false;
+        }
+
+        internal static Item FindAllowedItemByType(ItemShortcut shortcut, int index, int type, bool preferPet = false)
+        {
+            if (shortcut == null || type < 0 || CharacterMainControl.Main == null) return null;
+
+            bool Available(Item item)
             {
+                if (item == null || item.IsBeingDestroyed || item.TypeID != type || item.Tags.Contains("Weapon"))
+                    return false;
+                for (int i = 0; i < shortcut.items.Count; i++)
+                    if (i != index && shortcut.items[i] == item) return false;
                 return true;
             }
 
-            return IsInPetInventory(item);
-        }
-
-        internal static Item FindAllowedItemByType(ItemShortcut shortcut, int currentIndex, int typeId)
-        {
-            if (shortcut == null || typeId < 0)
+            Item InPlayer()
             {
+                var root = CharacterMainControl.Main.CharacterItem;
+                if (root == null) return null;
+                foreach (var item in root.GetAllChildren(true, true))
+                    if (Available(item)) return item;
                 return null;
             }
 
-            foreach (Item candidate in EnumerateAllowedItems())
+            Item InPet()
             {
-                if (candidate == null || candidate.TypeID != typeId)
+                var pet = PetProxy.PetInventory;
+                if (pet == null) return null;
+                foreach (var item in pet)
                 {
-                    continue;
+                    if (Available(item)) return item;
+                    if (item == null || (item.Inventory == null && (item.Slots == null || item.Slots.Count == 0))) continue;
+                    foreach (var child in item.GetAllChildren(true, true))
+                        if (Available(child)) return child;
                 }
-
-                if (IsAlreadyAssigned(shortcut, currentIndex, candidate))
-                {
-                    continue;
-                }
-
-                return candidate;
+                return null;
             }
-
-            return null;
-        }
-
-        private static bool IsAlreadyAssigned(ItemShortcut shortcut, int currentIndex, Item candidate)
-        {
-            List<Item> assignedItems = shortcut.items;
-            if (assignedItems == null)
-            {
-                return false;
-            }
-            for (int i = 0; i < assignedItems.Count; i++)
-            {
-                if (i == currentIndex)
-                {
-                    continue;
-                }
-                if (assignedItems[i] == candidate)
-                {
-                    return true;
-                }
-            }
-            return false;
-        }
-
-        private static bool IsInPetInventory(Item item)
-        {
-            Inventory petInventory = PetProxy.PetInventory;
-            if (petInventory == null)
-            {
-                return false;
-            }
-
-            if (item.InInventory == petInventory)
-            {
-                return true;
-            }
-
-            List<Item> parents = item.GetAllParents(excludeSelf: true);
-            foreach (Item parent in parents)
-            {
-                if (parent != null && parent.InInventory == petInventory)
-                {
-                    return true;
-                }
-            }
-
-            return false;
-        }
-
-        private static IEnumerable<Item> EnumerateAllowedItems()
-        {
-            Item characterItem = CharacterMainControl.Main?.CharacterItem;
-            if (characterItem != null)
-            {
-                foreach (Item child in characterItem.GetAllChildren(includingGrandChildren: true, excludeSelf: true))
-                {
-                    yield return child;
-                }
-            }
-
-            Inventory petInventory = PetProxy.PetInventory;
-            if (petInventory != null)
-            {
-                foreach (Item item in EnumerateInventory(petInventory))
-                {
-                    yield return item;
-                }
-            }
-        }
-
-        private static IEnumerable<Item> EnumerateInventory(Inventory inventory)
-        {
-            if (inventory == null)
-            {
-                yield break;
-            }
-
-            foreach (Item item in inventory)
-            {
-                if (item == null)
-                {
-                    continue;
-                }
-
-                yield return item;
-
-                foreach (Item child in item.GetAllChildren(includingGrandChildren: true, excludeSelf: true))
-                {
-                    yield return child;
-                }
-            }
+            return preferPet ? InPet() ?? InPlayer() : InPlayer() ?? InPet();
         }
     }
 }

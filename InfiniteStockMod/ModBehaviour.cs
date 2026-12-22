@@ -1,5 +1,4 @@
 using System;
-using System.Collections;
 using System.Collections.Generic;
 using Duckov.Economy;
 using Duckov.Economy.UI;
@@ -8,95 +7,64 @@ using UnityEngine;
 
 namespace InfiniteStockMod
 {
-    // Minimal, event-driven: refill stocks to Max after a purchase.
     public class ModBehaviour : Duckov.Modding.ModBehaviour
     {
-        void Awake()
+        private readonly List<Pending> pending = new List<Pending>();
+
+        private struct Pending
         {
-            Debug.Log("InfiniteStockMod active: refilling shop stocks to Max after purchase.");
+            public StockShop Shop;
+            public int TypeId;
+            public int Frame;
         }
 
-        void OnEnable()
+        private void OnEnable() => StockShop.OnItemPurchased += Purchased;
+
+        private void OnDisable()
         {
-            StockShop.OnItemPurchased += OnItemPurchased;
+            StockShop.OnItemPurchased -= Purchased;
+            pending.Clear();
         }
 
-        void OnDisable()
-        {
-            StockShop.OnItemPurchased -= OnItemPurchased;
-        }
-
-        private void OnItemPurchased(StockShop shop, Item item)
+        private void Purchased(StockShop shop, Item item)
         {
             if (shop == null || item == null) return;
-            StartCoroutine(RefillNextFrame(shop, item.TypeID));
+            int id = item.TypeID;
+            for (int i = 0; i < pending.Count; i++)
+                if (pending[i].Shop == shop && pending[i].TypeId == id) return;
+            pending.Add(new Pending { Shop = shop, TypeId = id, Frame = Time.frameCount });
         }
 
-        private IEnumerator RefillNextFrame(StockShop shop, int itemTypeID)
+        private void Update()
         {
-            yield return null; // let base game finish its UI updates for this frame
-            try
+            // StockShop emits two events for the same purchase. Only react to
+            // the one carrying the item, after the game's transaction has ended.
+            for (int i = pending.Count - 1; i >= 0; i--)
             {
-                RefillEntryToMax(shop, itemTypeID);
-                RefreshActiveView(shop, itemTypeID);
-            }
-            catch (Exception ex)
-            {
-                Debug.LogWarning($"[InfiniteStockMod] Refill failed: {ex.Message}");
-            }
-        }
-
-        private static void RefillToMax(StockShop shop)
-        {
-            if (shop == null) return;
-            var entries = shop.entries;
-            if (entries == null) return;
-            foreach (var e in entries)
-            {
-                if (e == null) continue;
-                e.CurrentStock = e.MaxStock;
+                Pending p = pending[i];
+                if (p.Frame == Time.frameCount) continue;
+                pending.RemoveAt(i);
+                try { Refill(p.Shop, p.TypeId); }
+                catch (Exception ex) { Debug.LogWarning($"[InfiniteStockMod] Refill failed: {ex}"); }
             }
         }
 
-        private static void RefillEntryToMax(StockShop shop, int itemTypeID)
+        private static void Refill(StockShop shop, int id)
         {
-            if (shop == null) return;
-            var entries = shop.entries;
-            if (entries == null) return;
-            var found = entries.Find(e => e != null && e.ItemTypeID == itemTypeID);
-            if (found != null) found.CurrentStock = found.MaxStock;
-        }
-
-        private static void RefreshActiveView(StockShop shop)
-        {
-            var view = StockShopView.Instance;
-            if (view == null || !view.isActiveAndEnabled) return;
-            if (!object.ReferenceEquals(view.Target, shop)) return;
-            // Let the view recompute texts/buttons
-            var t = typeof(StockShopView);
-            var flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public;
-            try { t.GetMethod("RefreshStockText", flags)?.Invoke(view, null); } catch { }
-            try { t.GetMethod("RefreshInteractionButton", flags)?.Invoke(view, null); } catch { }
-        }
-
-        private static void RefreshActiveView(StockShop shop, int itemTypeID)
-        {
-            var view = StockShopView.Instance;
-            if (view == null || !view.isActiveAndEnabled) return;
-            if (!object.ReferenceEquals(view.Target, shop)) return;
-            // If selected entry matches the purchased type, refresh; otherwise skip
-            try
+            if (shop == null || shop.entries == null) return;
+            foreach (var entry in shop.entries)
             {
+                if (entry == null || entry.ItemTypeID != id) continue;
+                if (entry.CurrentStock < entry.MaxStock) entry.CurrentStock = entry.MaxStock;
+
+                var view = StockShopView.Instance;
+                if (view == null || !view.isActiveAndEnabled || !ReferenceEquals(view.Target, shop)) return;
                 var selected = view.GetSelection();
-                if (selected != null && selected.Target != null && selected.Target.ItemTypeID == itemTypeID)
-                {
-                    var t = typeof(StockShopView);
-                    var flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public;
-                    t.GetMethod("RefreshStockText", flags)?.Invoke(view, null);
-                    t.GetMethod("RefreshInteractionButton", flags)?.Invoke(view, null);
-                }
+                if (selected == null || !ReferenceEquals(selected.Target, entry)) return;
+                view.RefreshStockText();
+                view.RefreshInteractionButton();
+                return;
             }
-            catch { }
         }
     }
 }

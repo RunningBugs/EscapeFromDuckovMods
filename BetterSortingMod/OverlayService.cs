@@ -17,6 +17,13 @@ namespace BetterSortingMod
         private const string GlobalRootName = "BetterSortingMod_GlobalOverlayRoot";
 
         private static RectTransform s_root;
+
+        internal static void Shutdown()
+        {
+            s_layers.Clear();
+            if (s_root != null) UnityEngine.Object.Destroy(s_root.gameObject);
+            s_root = null;
+        }
         private static readonly List<RectTransform> s_layers = new List<RectTransform>(8);
 
         /// <summary>

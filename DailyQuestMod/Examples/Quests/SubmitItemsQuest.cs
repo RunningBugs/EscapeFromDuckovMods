@@ -68,6 +68,7 @@ namespace DailyQuestMod.Examples.Quests
                 ConsumeItems();
             }
 
+            if (!itemsSubmitted) return;
             // Give rewards
             GiveMoneyReward(moneyReward);
             GiveExpReward(expReward);
@@ -120,10 +121,16 @@ namespace DailyQuestMod.Examples.Quests
                     item => item != null && item.TypeID == itemId
                 );
 
+                if (requiredAmount <= 0) return;
+                long available = 0;
+                foreach (var candidate in playerItems)
+                    if (candidate != null && !candidate.IsBeingDestroyed) available += candidate.StackCount;
+                if (available < requiredAmount) return;
                 int remaining = requiredAmount;
 
                 foreach (Item item in playerItems)
                 {
+                    if (item == null || item.IsBeingDestroyed) continue;
                     if (remaining <= 0)
                         break;
 

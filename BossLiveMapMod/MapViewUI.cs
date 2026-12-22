@@ -1,4 +1,5 @@
 using System;
+using BossLiveMapMod.Layers;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
@@ -101,34 +102,25 @@ namespace BossLiveMapMod
         private int _lastScreenHeight = -1;
         private bool _forceLayoutPass;
 
+        private static MapViewUI instance;
+
         public static MapViewUI Ensure()
         {
-            var view = MiniMapView.Instance;
+            var view = Duckov.UI.View.ActiveView as MiniMapView;
             if (view == null) return null;
+            if (instance != null && instance._view == view) return instance;
+            Remove();
+            instance = Create(view);
+            return instance;
+        }
 
-            var existing = view.GetComponent<MapViewUI>();
-            if (existing != null) return existing;
-
-            var all = FindObjectsOfType<MapViewUI>();
-            if (all != null && all.Length > 0)
-            {
-                foreach (var m in all)
-                {
-                    if (m == null) continue;
-                    if (m._view == view)
-                    {
-                        m.transform.SetParent(view.transform, false);
-                        return m;
-                    }
-                }
-
-                var pick = all[0];
-                pick.transform.SetParent(view.transform, false);
-                pick.Initialize(view);
-                return pick;
-            }
-
-            return Create(view);
+        internal static void Remove()
+        {
+            if (instance == null) return;
+            instance.gameObject.SetActive(false);
+            if (instance._panel != null) instance._panel.gameObject.SetActive(false);
+            Destroy(instance.gameObject);
+            instance = null;
         }
 
         private static MapViewUI Create(MiniMapView view)
@@ -384,7 +376,7 @@ namespace BossLiveMapMod
             {
                 if (_panel != null)
                 {
-                    bool shouldBeActive = _view != null && _view.gameObject.activeInHierarchy;
+                    bool shouldBeActive = _view != null && _view.gameObject.activeInHierarchy && Duckov.UI.View.ActiveView == _view;
                     if (_panel.gameObject.activeSelf != shouldBeActive)
                     {
                         _panel.gameObject.SetActive(shouldBeActive);
@@ -392,7 +384,8 @@ namespace BossLiveMapMod
                 }
 
                 // Update boss list content with cooldown to reduce per-frame overhead
-                _uiUpdateCooldown -= Time.deltaTime;
+                if (_view == null || Duckov.UI.View.ActiveView != _view) return;
+                _uiUpdateCooldown -= Time.unscaledDeltaTime;
                 if (_uiUpdateCooldown > 0f)
                     return;
 
@@ -411,15 +404,15 @@ namespace BossLiveMapMod
                     if (shouldShow)
                     {
                         // Use cached formatted lists (no allocations if unchanged)
-                        var bossLines = ModBehaviour.BossNames ?? new List<string>();
-                        var specialLines = ModBehaviour.SpecialNames ?? new List<string>();
+                        var bossNames = TrackingListLayer.BossNames;
+                        var specialNames = TrackingListLayer.SpecialNames ?? new List<string>();
 
                         var combined = new List<string>();
-                        if (bossLines.Count > 0) combined.AddRange(bossLines);
-                        if (specialLines.Count > 0)
+                        if (bossNames.Count > 0) combined.AddRange(bossNames);
+                        if (specialNames.Count > 0)
                         {
                             if (combined.Count > 0) combined.Add("──────");
-                            combined.AddRange(specialLines);
+                            combined.AddRange(specialNames);
                         }
 
                         _bossListText.richText = true;
@@ -505,6 +498,9 @@ namespace BossLiveMapMod
             if (_toggleNearby != null) _toggleNearby.onValueChanged.RemoveAllListeners();
             if (_toggleBossList != null) _toggleBossList.onValueChanged.RemoveAllListeners();
             if (_alphaSlider != null) _alphaSlider.onValueChanged.RemoveAllListeners();
+            if (_toggleMarkerNames != null) _toggleMarkerNames.onValueChanged.RemoveAllListeners();
+            if (_fontSizeSlider != null) _fontSizeSlider.onValueChanged.RemoveAllListeners();
+            if (instance == this) instance = null;
 
             try { if (_panel != null && _panel.gameObject != null) Destroy(_panel.gameObject); } catch { }
             _panel = null;

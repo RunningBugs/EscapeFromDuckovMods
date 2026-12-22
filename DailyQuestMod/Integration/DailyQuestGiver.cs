@@ -16,6 +16,9 @@ namespace DailyQuestMod.Integration
         {
             try
             {
+                if (otherInterablesInGroup == null)
+                    otherInterablesInGroup = new System.Collections.Generic.List<InteractableBase>();
+                finishWhenTimeOut = false;
                 base.Awake();
             }
             catch (System.Exception e)

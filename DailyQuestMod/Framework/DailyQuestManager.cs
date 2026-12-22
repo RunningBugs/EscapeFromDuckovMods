@@ -195,7 +195,7 @@ namespace DailyQuestMod.Framework
         public static event Action OnQuestsRefreshed
         {
             add => Instance.OnQuestsRefreshed += value;
-            remove => Instance.OnQuestsRefreshed -= value;
+            remove { if (_instance != null) _instance.OnQuestsRefreshed -= value; }
         }
 
         /// <summary>
@@ -204,7 +204,7 @@ namespace DailyQuestMod.Framework
         public static event Action<IDailyQuest> OnQuestCompleted
         {
             add => Instance.OnQuestCompleted += value;
-            remove => Instance.OnQuestCompleted -= value;
+            remove { if (_instance != null) _instance.OnQuestCompleted -= value; }
         }
 
         /// <summary>
@@ -213,17 +213,16 @@ namespace DailyQuestMod.Framework
         public static event Action<IDailyQuest> OnQuestExpired
         {
             add => Instance.OnQuestExpired += value;
-            remove => Instance.OnQuestExpired -= value;
+            remove { if (_instance != null) _instance.OnQuestExpired -= value; }
         }
 
-        // ===== Internal Cleanup =====
-
-        /// <summary>
-        /// Internal method to set the instance (for testing or manual instantiation)
-        /// </summary>
-        internal static void SetInstance(DailyQuestManagerInternal instance)
+        internal static void Shutdown()
         {
-            _instance = instance;
+            if (_instance == null) return;
+            var current = _instance;
+            current.Shutdown();
+            _instance = null;
+            GameObject.Destroy(current.gameObject);
         }
     }
 }

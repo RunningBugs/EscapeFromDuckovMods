@@ -7,8 +7,6 @@
     <AppendRuntimeIdentifierToOutputPath>false</AppendRuntimeIdentifierToOutputPath>
     <CopyLocalLockFileAssemblies>false</CopyLocalLockFileAssemblies>
     <ReleaseExampleDir>$(MSBuildProjectDirectory)/ReleaseExample/ReloadingFromPetBackpackMod</ReleaseExampleDir>
-    <HarmonyPackageVersion>2.2.2</HarmonyPackageVersion>
-    <HarmonyDllPath>$(NuGetPackageRoot)lib.harmony/$(HarmonyPackageVersion)/lib/net472/0Harmony.dll</HarmonyDllPath>
   </PropertyGroup>
 
   <ItemGroup>
@@ -27,19 +25,24 @@
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="Lib.Harmony" Version="2.2.2" />
+    <!-- Compile against the same Unity/Mono build of Harmony that is shipped. -->
+    <PackageDownload Include="Lib.Harmony" Version="[2.2.2]" />
+    <Reference Include="0Harmony">
+      <HintPath>$(NuGetPackageRoot)/lib.harmony/2.2.2/lib/net472/0Harmony.dll</HintPath>
+      <Private>true</Private>
+    </Reference>
     <PackageReference Include="Krafs.Publicizer" Version="2.3.0" PrivateAssets="all" />
   </ItemGroup>
 
   <ItemGroup>
-    <Publicize Include="ItemStatsSystem:ItemStatsSystem.Item.InitiateNotifyItemTreeChanged" />
+    <Publicize Include="TeamSoda.Duckov.Core:BulletCountHUD.ChangeTotalCount" />
   </ItemGroup>
 
   <Target Name="CopyToReleaseExample" AfterTargets="Build" Condition="'$(Configuration)' == 'Release'">
     <MakeDir Directories="$(ReleaseExampleDir)" />
     <Copy SourceFiles="$(TargetPath)" DestinationFiles="$(ReleaseExampleDir)/$(AssemblyName).dll" SkipUnchangedFiles="true" />
     <Copy SourceFiles="$(TargetDir)$(AssemblyName).pdb" DestinationFiles="$(ReleaseExampleDir)/$(AssemblyName).pdb" Condition="Exists('$(TargetDir)$(AssemblyName).pdb')" SkipUnchangedFiles="true" />
-    <Copy SourceFiles="$(HarmonyDllPath)" DestinationFiles="$(ReleaseExampleDir)/0Harmony.dll" Condition="Exists('$(HarmonyDllPath)')" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="$(TargetDir)0Harmony.dll" DestinationFiles="$(ReleaseExampleDir)/0Harmony.dll" SkipUnchangedFiles="true" />
 
 
   </Target>

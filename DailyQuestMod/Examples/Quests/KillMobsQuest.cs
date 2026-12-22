@@ -112,11 +112,11 @@ namespace DailyQuestMod.Examples.Quests
                     return false;
 
                 // Exclude bosses
-                if (preset.characterIconType == CharacterIconTypes.boss)
+                if (character.isBossCharacter)
                     return false;
 
                 // Exclude friendly NPCs (player team)
-                if (health.team == Teams.player)
+                if (!Team.IsEnemy(Teams.player, health.team))
                     return false;
 
                 // If specific preset required, check for match

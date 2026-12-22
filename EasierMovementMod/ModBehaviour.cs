@@ -1,100 +1,79 @@
+using Duckov.Modding;
+using ItemStatsSystem;
+using ItemStatsSystem.Stats;
 using UnityEngine;
 
 namespace EasierMovementMod
 {
     public class ModBehaviour : Duckov.Modding.ModBehaviour
     {
-        private bool movementModified = false;
-        private float originalWalkAcc = -1f;
-        private float originalRunAcc = -1f;
+        private const float TargetAcceleration = 999f;
+        private static readonly int WalkKey = "WalkAcc".GetHashCode();
+        private static readonly int RunKey = "RunAcc".GetHashCode();
+        private Stat walk;
+        private Stat run;
+        private Modifier walkBoost;
+        private Modifier runBoost;
+        private float nextCheck;
 
-        // High acceleration values for instant movement
-        private const float INSTANT_WALK_ACC = 999f;
-        private const float INSTANT_RUN_ACC = 999f;
-
-        void Awake()
+        private void OnEnable()
         {
-            // Subscribe to level initialization event to reapply mods after scene changes
-            LevelManager.OnAfterLevelInitialized += OnLevelInitialized;
+            LevelManager.OnAfterLevelInitialized += Refresh;
+            Refresh();
         }
 
-        void Update()
+        private void Update()
         {
-            if (!movementModified)
-            {
-                TryModifyMovement();
-            }
+            // A respawn or loadout change can replace the stats without changing levels.
+            if (Time.unscaledTime >= nextCheck)
+                Refresh();
         }
 
-        private void OnLevelInitialized()
+        private void Refresh()
         {
-            // Reset flag so movement modifications are reapplied for the new character instance
-            movementModified = false;
-        }
-
-        private void TryModifyMovement()
-        {
-            // Wait for LevelManager to be initialized
-            if (LevelManager.Instance == null || !LevelManager.LevelInited)
+            nextCheck = Time.unscaledTime + 0.25f;
+            var player = LevelManager.LevelInited ? CharacterMainControl.Main : null;
+            var item = player != null ? player.CharacterItem : null;
+            var currentWalk = item != null ? item.GetStat(WalkKey) : null;
+            var currentRun = item != null ? item.GetStat(RunKey) : null;
+            if (walk != currentWalk || run != currentRun)
+                Detach();
+            if (currentWalk == null || currentRun == null)
                 return;
 
-            // Get the main character
-            var mainCharacter = LevelManager.Instance.MainCharacter;
-            if (mainCharacter == null)
-                return;
+            walk = currentWalk;
+            run = currentRun;
+            Apply(walk, ref walkBoost);
+            Apply(run, ref runBoost);
+        }
 
-            // Get the movement component
-            var movement = mainCharacter.movementControl;
-            if (movement == null)
-                return;
-
-            // Store original values if not already stored
-            if (originalWalkAcc < 0)
+        private void Apply(Stat stat, ref Modifier boost)
+        {
+            // Do not persist 999 in the player's base stats or erase equipment modifiers.
+            float delta = Mathf.Max(0f, TargetAcceleration - stat.BaseValue);
+            if (boost == null || !stat.Modifiers.Contains(boost))
             {
-                originalWalkAcc = movement.walkAcc;
-                originalRunAcc = movement.runAcc;
+                boost = new Modifier(ModifierType.Add, delta, this);
+                stat.AddModifier(boost);
             }
-
-            // Modify the character's acceleration stats through the character item
-            var characterItem = mainCharacter.CharacterItem;
-            if (characterItem != null)
+            else if (boost.Value != delta)
             {
-                // Get the stat objects
-                var walkAccStat = characterItem.GetStat("WalkAcc".GetHashCode());
-                var runAccStat = characterItem.GetStat("RunAcc".GetHashCode());
-
-                if (walkAccStat != null && runAccStat != null)
-                {
-                    // Set high acceleration values to remove inertia
-                    walkAccStat.BaseValue = INSTANT_WALK_ACC;
-                    runAccStat.BaseValue = INSTANT_RUN_ACC;
-
-                    movementModified = true;
-                }
+                boost.Value = delta;
             }
         }
 
-        void OnDestroy()
+        private void Detach()
         {
-            // Unsubscribe from events
-            LevelManager.OnAfterLevelInitialized -= OnLevelInitialized;
+            if (walk != null && walkBoost != null) walk.RemoveModifier(walkBoost);
+            if (run != null && runBoost != null) run.RemoveModifier(runBoost);
+            walk = run = null;
+            walkBoost = runBoost = null;
+        }
 
-            // Restore original values if possible
-            if (movementModified && LevelManager.Instance != null)
-            {
-                var mainCharacter = LevelManager.Instance.MainCharacter;
-                if (mainCharacter != null && mainCharacter.CharacterItem != null)
-                {
-                    var walkAccStat = mainCharacter.CharacterItem.GetStat("WalkAcc".GetHashCode());
-                    var runAccStat = mainCharacter.CharacterItem.GetStat("RunAcc".GetHashCode());
-
-                    if (walkAccStat != null && runAccStat != null && originalWalkAcc >= 0)
-                    {
-                        walkAccStat.BaseValue = originalWalkAcc;
-                        runAccStat.BaseValue = originalRunAcc;
-                    }
-                }
-            }
+        private void OnDisable()
+        {
+            LevelManager.OnAfterLevelInitialized -= Refresh;
+            Detach();
         }
     }
 }

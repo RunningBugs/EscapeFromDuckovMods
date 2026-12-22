@@ -32,7 +32,12 @@
 
   <ItemGroup>
     <PackageReference Include="Krafs.Publicizer" Version="2.3.0" PrivateAssets="all" />
-    <PackageReference Include="Lib.Harmony" Version="2.2.2" />
+    <!-- Compile against the same Unity/Mono build of Harmony that is shipped. -->
+    <PackageDownload Include="Lib.Harmony" Version="[2.2.2]" />
+    <Reference Include="0Harmony">
+      <HintPath>$(NuGetPackageRoot)/lib.harmony/2.2.2/lib/net472/0Harmony.dll</HintPath>
+      <Private>true</Private>
+    </Reference>
   </ItemGroup>
 
   <ItemGroup>
@@ -42,18 +47,12 @@
     <Publicize Include="TeamSoda.Duckov.Core:Duckov.ItemShortcut.itemTypes" />
   </ItemGroup>
 
-  <ItemGroup>
-    <None Include="$(NuGetPackageRoot)lib.harmony/2.2.2/lib/net472/0Harmony.dll">
-      <Link>0Harmony.dll</Link>
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-    </None>
-  </ItemGroup>
 
   <Target Name="CopyToReleaseExample" AfterTargets="Build" Condition="'$(Configuration)' == 'Release'">
     <MakeDir Directories="$(ReleaseExampleDir)" />
     <Copy SourceFiles="$(TargetPath)" DestinationFiles="$(ReleaseExampleDir)/$(AssemblyName).dll" SkipUnchangedFiles="true" />
     <Copy SourceFiles="$(TargetDir)$(AssemblyName).pdb" DestinationFiles="$(ReleaseExampleDir)/$(AssemblyName).pdb" Condition="Exists('$(TargetDir)$(AssemblyName).pdb')" SkipUnchangedFiles="true" />
-    <Copy SourceFiles="$(TargetDir)0Harmony.dll" DestinationFiles="$(ReleaseExampleDir)/0Harmony.dll" Condition="Exists('$(TargetDir)0Harmony.dll')" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="$(TargetDir)0Harmony.dll" DestinationFiles="$(ReleaseExampleDir)/0Harmony.dll" SkipUnchangedFiles="true" />
   </Target>
 
 </Project>
