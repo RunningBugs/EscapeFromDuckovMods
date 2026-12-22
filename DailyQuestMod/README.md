@@ -32,7 +32,7 @@ The Daily Quest Framework provides a plugin-based system for creating daily ques
 4. View available daily quests
 5. Complete quests to earn rewards
 6. Quests refresh daily at midnight UTC
-7. **Local testing** uses K to toggle the quest UI. Escape closes it. Reload no longer resets progress. This project includes the sample quest pool and has no Workshop item ID.
+7. **Local testing** uses K to toggle the quest UI. The panel takes mouse focus while open. Click either tab or Close, or press K or Esc to dismiss the panel. Esc closes the panel before the game can open its pause menu. Reload keeps quest progress. This project includes the sample quest pool and has no Workshop item ID.
 
 ### For Modders - Creating a Simple Quest
 

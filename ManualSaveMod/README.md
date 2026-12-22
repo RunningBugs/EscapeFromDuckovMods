@@ -1,77 +1,44 @@
 # Manual Save Mod
 
-A mod for "Escape from Duckov" that adds a manual save button to the pause menu.
+在《逃离鸭科夫》里按 Esc，点击 **保存游戏** 为当前栏位创建一份手动存档。**手动读档** 旁显示这份存档在本机的写入时间。点击后请先阅读提示，再在 5 秒内点一次确认。按 Esc 或等提示消失即可取消。
 
-## Features
+读档会让角色带着存档中的物品和进度回到基地。未保存的进度会丢失，外出场景和敌人的状态不会重现。主菜单也可以选择对应栏位，再点两次 **从最新手动档继续**。
 
-- Adds a "Save Game" button at the top of the pause menu (ESC)
-- Triggers the same autosave functionality used by the game
-- Shows visual feedback when saving ("Saving..." → "Saved!")
-- Multi-language support (English, Chinese, Japanese, Korean, Russian, Spanish, French, German, Portuguese)
-- Available in gameplay scenes where Duckov allows character saves
+## In game
 
-## Installation
+- Open the pause menu with Esc. **Save Game** is available where the game permits character saves. Wait for **Saved!** before leaving.
+- **Load manual save** is dimmed when the selected slot has no checkpoint. Otherwise, the adjacent time is the checkpoint file's local modification time.
+- Click once to preview the warning. Click again within five seconds to load the checkpoint and return to base. Esc, a timeout or a slot change cancels the request. A new checkpoint requires fresh confirmation.
+- To restore from the title screen, select the slot and choose **Continue (manual)**. Confirm within five seconds. The ordinary Continue button still loads the current game.
 
-1. Copy `ManualSaveMod.dll`, `0Harmony.dll`, and `Lang.ini` to your game's mod folder
-2. Typical mod folder location: `Escape from Duckov/Duckov_Data/Mods/ManualSaveMod/`
-3. Launch the game and press ESC to see the new "Save Game" button
+Loading discards progress made since the checkpoint. The character returns to base. Raid locations, enemies and world state are not replayed.
 
-## Usage
+## Files and recovery
 
-1. Press ESC to open the pause menu
-2. Click the "Save Game" button at the top of the menu
-3. Wait for the "Saved!" confirmation (about 1-2 seconds)
-4. Check for the saved message. A failed manual copy shows an error.
+The mod keeps one checkpoint per slot in the game's Saves folder.
 
-To load a checkpoint, select the slot and click **Continue (manual)** twice within five seconds. This loads the saved character at the base, as with the normal game flow. It does not recreate a raid. The pre-restore slot is retained as Save_<slot>.sav.before-manual. Deleting a slot archives its manual checkpoint separately so it will not appear on a new character.
+| File | Contents |
+| --- | --- |
+| `Save_<slot>.sav` | Current game save |
+| `Save_<slot>.sav.manual` | Last successful manual checkpoint |
+| `Save_<slot>.sav.before-manual` | Most recent on-disk save immediately before a restore |
+| `Save_<slot>.sav.manual.deleted-<id>` | Checkpoint archived when a slot was cleared |
 
-## Customization
+For recovery, quit the game and make a separate copy of the whole Saves folder before replacing a slot file. The recovery copy contains the last state written to disk. It cannot preserve changes the game has not yet saved. Each successful restore replaces the previous recovery copy.
 
-You can customize the button text by editing `Lang.ini`:
+## Implementation
 
-- The file uses INI format with sections for each text key
-- Each section contains translations for different languages
-- Supported keys: `save_game`, `saving`, `saved`, `error`
-- Language codes follow Unity's SystemLanguage enum (e.g., `ChineseSimplified`, `Japanese`, `English`)
+Pause controls use the game's Resume style with independent click handlers and labels. The cloned buttons drop the original localization component to prevent **Resume** from replacing their captions on the next open. Edit `Lang.ini` for translated labels.
 
-Example:
-```ini
-[save_game]
-English=Save Game
-ChineseSimplified=保存游戏
-```
+Saving collects the current character and game data, writes the normal save and validates a staged ES3 copy before replacing the manual checkpoint. Restoration checks the metadata and player record before leaving the level. For a pause-menu restore, Duckov 2.3.30 still collects the outgoing character in memory during scene changes. The mod replaces the slot and resets the cache just before the base scene becomes active, after the old scene has unloaded.
 
-## How It Works
+## Install and build
 
-When you click the "Save Game" button, the mod:
-1. Calls `SavesSystem.CollectSaveData()` - notifies all game systems to prepare their save data
-2. Calls `SavesSystem.SaveFile()` - writes the save file to disk and creates a backup
-3. Validates the staged ES3 copy and replaces the manual file only on success
-4. Shows visual feedback on the button
-
-The mod adds a manual checkpoint after the regular save.
-
-## Technical Details
-
-- Uses Harmony patching to inject the button into the pause menu
-- Patches `UIPanel.Open()` to add the button dynamically
-- Button is cloned from existing pause menu buttons to match the UI style
-- Uses async/await pattern for smooth save operations without blocking the UI
-
-## Compatibility
-
-- Built for .NET Standard 2.1
-- Requires Lib.Harmony 2.2.2 (included)
-- Should be compatible with other mods
-
-## Building from Source
+Copy the complete ManualSaveMod folder to Duckov_Data/Mods. Enable only one copy of the mod. The package includes Harmony 2.2.2. Build against Duckov 2.3.30 as described in [BUILD.md](../BUILD.md).
 
 ```bash
 dotnet build ManualSaveMod/ManualSaveMod.csproj -c Release
+dotnet run --project checks/save/SaveTests.csproj -c Release -f net10.0
 ```
 
-The compiled mod will be in `ManualSaveMod/ReleaseExample/ManualSaveMod/`
-
-## License
-
-See project root LICENSE file.
+The build updates ManualSaveMod/ReleaseExample/ManualSaveMod. See the repository license.

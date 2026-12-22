@@ -22,6 +22,9 @@
     <Reference Include="$(DuckovManagedDir)/Unity*.dll">
       <Private>false</Private>
     </Reference>
+    <Reference Include="$(DuckovManagedDir)/ItemStatsSystem.dll">
+      <Private>false</Private>
+    </Reference>
     <Reference Include="$(DuckovManagedDir)/EasySave3.dll">
       <Private>false</Private>
     </Reference>

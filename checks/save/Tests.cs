@@ -28,6 +28,23 @@ class Test {
         File.WriteAllText(a,"another run");
         ManualFiles.ReplaceWithCopy(b,a,null,bak);
         Assert(File.ReadAllText(a)=="second"&&File.ReadAllText(bak)=="another run","backup repeated restore");
+        File.WriteAllText(a,"current progress");
+        using (var draft = new ManualFiles.StagedCopy(b,a,p=>File.AppendAllText(p," staged")))
+        {
+            Assert(File.ReadAllText(a)=="current progress","staging leaves the live slot untouched");
+            Assert(File.ReadAllText(b)=="second","upgrade never mutates manual source");
+        }
+        Assert(File.ReadAllText(a)=="current progress"&&File.ReadAllText(bak)=="another run","cancel leaves slot and recovery file alone");
+        Assert(Directory.GetFiles(".","*.tmp").Length==0,"cancel removes temporary copy");
+        using (var draft = new ManualFiles.StagedCopy(b,a,null))
+        {
+            File.WriteAllText(a,"newer progress");
+            draft.Commit(bak);
+            Assert(File.ReadAllText(a)=="second"&&File.ReadAllText(bak)=="newer progress","backup taken on commit");
+            bool rejected=false;
+            try { draft.Commit(bak); } catch(ObjectDisposedException) { rejected=true; }
+            Assert(rejected,"a restore cannot be committed twice");
+        }
         ManualFiles.ArchiveDeletedSlot(b);
         Assert(!File.Exists(b)&&Directory.GetFiles(".",b+".deleted-*").Length==1,"slot deletion archives manual copy");
         Assert(Directory.GetFiles(".","*.tmp").Length==0,"temporary files cleaned");

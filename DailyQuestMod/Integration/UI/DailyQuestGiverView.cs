@@ -22,7 +22,8 @@ namespace DailyQuestMod.Integration.UI
         // ===== UI State =====
 
         public bool open = false;
-        private Rect windowRect = new Rect(Screen.width / 2 - 400, Screen.height / 2 - 300, 800, 600);
+        private Rect windowRect;
+        private Vector2Int windowScreen;
         private Vector2 scrollPosition = Vector2.zero;
         private GUIStyle windowStyle;
         private GUIStyle buttonStyle;
@@ -89,8 +90,11 @@ namespace DailyQuestMod.Integration.UI
             }
         }
 
+        private void OnDisable() => Close();
+
         private void OnDestroy()
         {
+            Close();
             if (_instance == this)
             {
                 _instance = null;
@@ -140,6 +144,13 @@ namespace DailyQuestMod.Integration.UI
             if (!open)
                 return;
 
+            // Resolution may change between mod setup on the title screen and K in game.
+            var screen = new Vector2Int(Screen.width, Screen.height);
+            if (screen != windowScreen)
+            {
+                windowScreen = screen;
+                windowRect = new Rect((screen.x - 800) / 2f, (screen.y - 600) / 2f, 800, 600);
+            }
             InitializeStyles();
 
             // Draw window
@@ -204,16 +215,16 @@ namespace DailyQuestMod.Integration.UI
 
                     GUILayout.Label($"<b>{quest.Title}</b>", labelStyle);
                     GUILayout.Space(5);
-                    GUILayout.Label(quest.Description, labelStyle);
-
-                    GUILayout.Space(5);
-
                     if (showingCompleted)
                     {
+                        // Only completion IDs survive a reload. A fresh quest's
+                        // live description would claim 0/3 or "not started".
                         GUILayout.Label("✓ Completed", labelStyle);
                     }
                     else
                     {
+                        GUILayout.Label(quest.Description, labelStyle);
+                        GUILayout.Space(5);
                         string status = quest.IsCompleted() ? "Ready to complete!" : "In progress...";
                         GUILayout.Label($"Status: {status}", labelStyle);
                         if (quest is DailyQuestMod.Examples.Quests.SubmitItemsQuest submission &&
@@ -252,6 +263,13 @@ namespace DailyQuestMod.Integration.UI
         {
             if (open) { RefreshQuestList(); return; }
             open = true;
+            // An IMGUI window does not register itself as a Duckov View. Use
+            // the game's own per-object blocker to expose its mouse cursor.
+            InputManager.DisableInput(gameObject);
+            UIInputManager.OnCancelEarly += OnCancel;
+            View.OnActiveViewChanged += OnViewChanged;
+            PauseMenu.onPauseMenuOn += Close;
+            SceneLoader.onStartedLoadingScene += OnLoadStarted;
 
             Debug.Log("[DailyQuestGiverView] Opening view");
 
@@ -266,6 +284,12 @@ namespace DailyQuestMod.Integration.UI
         {
             if (!open) return;
             open = false;
+            UIInputManager.OnCancelEarly -= OnCancel;
+            View.OnActiveViewChanged -= OnViewChanged;
+            PauseMenu.onPauseMenuOn -= Close;
+            SceneLoader.onStartedLoadingScene -= OnLoadStarted;
+            if (LevelManager.Instance != null && LevelManager.Instance.InputManager != null)
+                InputManager.ActiveInput(gameObject);
 
             Debug.Log("[DailyQuestGiverView] Closing view");
 
@@ -287,6 +311,20 @@ namespace DailyQuestMod.Integration.UI
             target = giver;
             Debug.Log("[DailyQuestGiverView] Setup complete");
         }
+
+        private void OnCancel(UIInputEventData data)
+        {
+            if (!open || data.Used) return;
+            data.Use();
+            Close();
+        }
+
+        private void OnViewChanged()
+        {
+            if (View.ActiveView != null) Close();
+        }
+
+        private void OnLoadStarted(SceneLoadingContext _) => Close();
 
         // ===== Event Handlers =====
 

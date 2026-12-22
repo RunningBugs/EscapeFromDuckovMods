@@ -3,7 +3,13 @@
 Document version: 2025-11-03  
 Author: ManualSaveMod design (assistant)
 
-## Goals (short)
+## Implementation update for Duckov 2.3.30
+
+This document records the original 2025 design. For current usage and recovery instructions, see [README.md](README.md).
+
+The pause menu now includes Save Game and Load manual save. Loading from either menu requires two clicks within five seconds. The mod validates a unique temporary file, replaces the active save with a backup, and archives a cleared slot's checkpoint. During a pause-menu restore it waits for the outgoing character to finish saving to memory before resetting the slot cache and activating the base scene.
+
+## Original goals
 - Provide a per-slot "manual continue" UX that restores a dedicated manual save copy.
 - Avoid relying on game's auto-saves or indexed backups.
 - Keep changes minimal and safe: per-slot manual file naming, atomic operations, and Harmony-based UI patching.
@@ -146,7 +152,3 @@ Note about layout groups:
 - Optionally add a small tooltip or confirmation dialog before restoring (if desirable).
 - Consider a UI to manage manual copies (list, delete) in future revisions.
 - Consider marking manual copy creation with metadata in ES3 if you later want timestamps or multi-manual versions.
-
----
-
-If this spec looks correct, reply "Implement" and I will apply the changes to `ManualSaveMod/ModBehaviour.cs` and create the helper methods + Harmony patches as specified. If you want any wording change (button label) or different manual filename suffix, say so now.
