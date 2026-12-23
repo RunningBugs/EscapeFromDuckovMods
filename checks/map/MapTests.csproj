@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFrameworks>net10.0;netstandard2.1</TargetFrameworks>
+    <OutputType>Exe</OutputType>
+    <UseAppHost>false</UseAppHost>
+    <LangVersion>latest</LangVersion>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../BossLiveMapMod/V2/QualityPalette.cs" Link="QualityPalette.cs" />
+    <Compile Include="../../BossLiveMapMod/V2/ItemRules.cs" Link="ItemRules.cs" />
+    <Compile Include="../../BossLiveMapMod/V2/Preferences.cs" Link="Preferences.cs" />
+    <Compile Include="../../BossLiveMapMod/V2/LabelGrid.cs" Link="LabelGrid.cs" />
+    <Compile Include="../../BossLiveMapMod/V2/PortraitPixels.cs" Link="PortraitPixels.cs" />
+    <Reference Include="UnityEngine.CoreModule">
+      <HintPath>../../dlls/UnityEngine.CoreModule.dll</HintPath>
+      <Private>true</Private>
+    </Reference>
+    <Reference Include="Newtonsoft.Json">
+      <HintPath>../../dlls/Newtonsoft.Json.dll</HintPath>
+      <Private>true</Private>
+    </Reference>
+  </ItemGroup>
+</Project>

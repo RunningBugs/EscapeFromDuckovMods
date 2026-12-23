@@ -108,9 +108,7 @@ namespace BossLiveMapMod.Layers
             // Load special presets
             try
             {
-                var assemblyLocation = typeof(TrackingListLayer).Assembly.Location;
-                var modFolder = Path.GetDirectoryName(assemblyLocation);
-                LoadSpecialPresets(modFolder);
+                LoadSpecialPresets(ModConfig.DirectoryPath);
             }
             catch { }
 
@@ -284,6 +282,13 @@ namespace BossLiveMapMod.Layers
 
         private void OnCharacterDestroyed(CharacterMainControl character)
         {
+            if (_context.SpawnMonitor.OutsideZone(character))
+            {
+                // A live target that changed rooms is not a local kill.
+                BossList.RemoveAll(e => ReferenceEquals(e.Character, character));
+                SpecialList.RemoveAll(e => ReferenceEquals(e.Character, character));
+                return;
+            }
             foreach (var entry in BossList)
                 if (ReferenceEquals(entry.Character, character)) entry.Alive = false;
             foreach (var entry in SpecialList)

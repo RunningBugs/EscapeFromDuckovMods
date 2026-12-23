@@ -13,6 +13,9 @@ namespace BossLiveMapMod.Layers
         /// </summary>
         public CharacterMainControl Character;
 
+        // Keep the original map binding on cosmetic and team refreshes.
+        internal string ZoneId;
+
         /// <summary>
         /// The GameObject containing the marker POI.
         /// </summary>

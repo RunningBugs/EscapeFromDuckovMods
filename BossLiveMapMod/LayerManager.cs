@@ -267,13 +267,19 @@ namespace BossLiveMapMod
         /// <summary>
         /// Handle scene loading - refresh spawner cache.
         /// </summary>
-        private void OnSceneStartedLoading(SceneLoadingContext context)
+        private void OnSceneStartedLoading(SceneLoadingContext context) => ClearMap();
+
+        // A subscene teleport does not raise SceneLoader.onStartedLoadingScene.
+        // Remove pins, live and struck-out list entries, and the spawner cache
+        // as one operation. Update will reopen the layers only when ready.
+        internal void ClearMap()
         {
             _mapActive = false;
             OnMapClosed();
             _spawnMonitor?.Clear();
             _context.InvalidateLoot();
             TrackingListLayer.ClearScene();
+            MapViewUI.ClearRoster();
         }
 
         /// <summary>

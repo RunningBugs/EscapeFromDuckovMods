@@ -217,6 +217,7 @@ namespace BossLiveMapMod.Layers
                 var marker = new MarkerData
                 {
                     Character = character,
+                    ZoneId = _context.SpawnMonitor.MarkerSceneId,
                     MarkerObject = markerObject,
                     Poi = poi,
                     DisplayName = displayName,
@@ -313,7 +314,8 @@ namespace BossLiveMapMod.Layers
                     marker.Poi.Color = color;
                     marker.Poi.ShadowColor = Color.clear;
                     marker.Poi.ShadowDistance = 0f;
-                    marker.Poi.Setup(GetMarkerIcon(marker.Character), marker.DisplayName, followActiveScene: true);
+                    marker.Poi.Setup(GetMarkerIcon(marker.Character), marker.DisplayName,
+                        followActiveScene: string.IsNullOrEmpty(marker.ZoneId), overrideSceneID: marker.ZoneId);
                     marker.Poi.HideIcon = false;
                     marker.LastAppliedColor = color;
                 }

@@ -1,8 +1,12 @@
 using System;
 using System.IO;
+using BossLiveMapMod.V2;
+using SodaCraft.Localizations;
 using Duckov.MiniMaps;
 using Duckov.MiniMaps.UI;
 using Duckov.UI;
+using Duckov.Scenes;
+using UnityEngine.SceneManagement;
 using UnityEngine;
 
 namespace BossLiveMapMod
@@ -94,9 +98,27 @@ namespace BossLiveMapMod
 
     public class ModBehaviour : Duckov.Modding.ModBehaviour
     {
-        // Layer manager handles all marker tracking
+        // Only one engine owns markers at a time. Switching is deferred until
+        // Update, outside both the map opening and Toggle callbacks.
+        private ProfileStore store;
+        private FastMap modern;
+        private ModeSwitch switcher;
+        private MiniMapView openView;
+        private MiniMapView centerAfterTeleport;
+        private bool regionChanged;
+        private bool switchRequested;
+        private bool requestedMode;
+        private bool needsSave;
+        private bool running;
+        private float saveAt;
+        private int generation;
+        internal Preferences Options { get; private set; }
+        internal bool Saving => needsSave;
+        internal bool SaveFailed => store?.Error != null;
+        internal int Generation => generation;
+
         private LayerManager _layerManager;
-        private bool _showUiNextFrame;
+
 
         // Legacy field kept for compatibility
         public static bool ShowNearbyEnemies = false;
@@ -122,82 +144,210 @@ namespace BossLiveMapMod
 
         private void OnEnable()
         {
+            if (running) return;
             try
             {
-                ModConfig.Load();
+                store = new ProfileStore(Application.persistentDataPath);
+                try { store.ImportLegacy(Path.GetDirectoryName(typeof(ModBehaviour).Assembly.Location)); }
+                catch (Exception ex) { Debug.LogWarning("[BossLiveMapMod] Config migration: " + ex.Message); }
+                ModConfig.Load(store.DirectoryPath);
                 ShowNearbyEnemies = ModConfig.ShowNearbyEnemies;
-                // Subscribe to map view changes for UI initialization
-                View.OnActiveViewChanged += OnActiveViewChanged;
-
-                // Initialize layer manager
-                _layerManager = new LayerManager();
-                _layerManager.Initialize();
-                OnActiveViewChanged();
-
-                Debug.Log("[BossLiveMapMod] LayerManager initialized successfully");
+                Options = store.Load();
+                if (SaveFailed) Debug.LogWarning("[BossLiveMapMod] Settings: " + store.Error);
+                running = true;
+                LocalizationManager.OnSetLanguage += LanguageChanged;
+                SceneLoader.onStartedLoadingScene += BeforeLoad;
+                MultiSceneCore.OnSubSceneWillBeUnloaded += OnRegionChanged;
+                MultiSceneCore.OnSubSceneLoaded += OnRegionChanged;
+                StartMode(Options?.Enabled == true);
             }
             catch (Exception ex)
             {
-                Debug.LogError($"[BossLiveMapMod] Failed to initialize LayerManager: {ex}");
+                Debug.LogError("[BossLiveMapMod] Initialization failed: " + ex);
+                OnDisable();
             }
         }
+
+        private static Preferences ClassicDefaults() => new Preferences {
+            BossList = ModConfig.ShowBossList, Markers = ModConfig.ShowMarkers,
+            Names = ModConfig.ShowMarkerNames, Live = ModConfig.ShowLivePositions,
+            Mobs = ModConfig.ShowAllEnemies, Nearby = ModConfig.ShowNearbyOnly,
+            Opacity = Mathf.RoundToInt(ModConfig.Transparency * 100),
+            TextSize = Mathf.RoundToInt(ModConfig.BossFontScale * 100)
+        };
+
+        internal void ResetToClassic()
+        {
+            Options = ClassicDefaults();
+            Options.Enabled = true;
+            Changed();
+        }
+
+        internal void Changed()
+        {
+            generation++;
+            needsSave = true;
+            saveAt = Time.unscaledTime + .35f;
+        }
+
+        private void Flush()
+        {
+            if (!needsSave || Options == null) return;
+            needsSave = false;
+            if (!store.Save(Options))
+                Debug.LogWarning("[BossLiveMapMod] Changes are in memory only: " + store.Error);
+            modern?.RefreshSaveStatus();
+        }
+
+        private void OnApplicationQuit() => Flush();
 
         private void OnDisable()
         {
-            try
-            {
-                // Unsubscribe from view changes
-                View.OnActiveViewChanged -= OnActiveViewChanged;
-                MapViewUI.Remove();
-                ModConfig.StopWatching();
+            running = false;
+            switchRequested = false;
+            LocalizationManager.OnSetLanguage -= LanguageChanged;
+            SceneLoader.onStartedLoadingScene -= BeforeLoad;
+            MultiSceneCore.OnSubSceneWillBeUnloaded -= OnRegionChanged;
+            MultiSceneCore.OnSubSceneLoaded -= OnRegionChanged;
+            regionChanged = false;
+            Flush();
+            StopMode();
+            ModConfig.StopWatching();
+            Ui.Release();
+        }
 
-                // Destroy layer manager
-                _layerManager?.Destroy();
-                _layerManager = null;
-            }
-            catch (Exception ex)
+        private void StartMode(bool enabled)
+        {
+            if (enabled) modern = new FastMap(this);
+            else
             {
-                Debug.LogError($"[BossLiveMapMod] Error during LayerManager destruction: {ex}");
+                _layerManager = new LayerManager();
+                _layerManager.Initialize();
             }
         }
 
-        private void OnActiveViewChanged()
+        private void StopMode()
         {
-            // Do not create child UI in the middle of the game's View.Open().
-            _showUiNextFrame = IsMapOpen();
+            CloseView();
+            switcher?.Dispose();
+            switcher = null;
+            MapViewUI.Remove();
+            _layerManager?.Destroy();
+            _layerManager = null;
+            modern?.Dispose();
+            modern = null;
         }
 
-        private static bool IsMapOpen()
+        private void CloseView()
         {
-            return View.ActiveView is MiniMapView map && map != null;
+            openView = null;
+            centerAfterTeleport = null;
+            switcher?.Hide();
+            modern?.Close();
+            Flush();
+        }
+
+        private void BeforeLoad(SceneLoadingContext _)
+        {
+            CloseView();
+            modern?.ResetLevel();
+        }
+
+        private void OnRegionChanged(MultiSceneCore core, Scene _)
+        {
+            if (core != MultiSceneCore.Instance) return;
+            // Never unregister POIs while native scene callbacks enumerate them.
+            regionChanged = true;
+            if (openView != null && View.ActiveView == openView) centerAfterTeleport = openView;
+        }
+
+        private void LanguageChanged(SystemLanguage _)
+        {
+            switcher?.Refresh();
+            modern?.SetLanguage();
+        }
+
+        private void RequestSwitch(bool value)
+        {
+            requestedMode = value;
+            switchRequested = true;
         }
 
         private void Update()
         {
+            if (!running) return;
             try
             {
-                if (_showUiNextFrame && IsMapOpen() && !SceneLoader.IsSceneLoading)
-                {
-                    _showUiNextFrame = false;
-                    MapViewUI.Ensure();
-                }
-
-                // Apply pending config changes
                 if (ModConfig.HasPendingUpdate)
                 {
                     ModConfig.ApplyPendingChanges();
                     ShowNearbyEnemies = ModConfig.ShowNearbyEnemies;
+                    generation++;
+                }
+                if (switchRequested)
+                {
+                    switchRequested = false;
+                    if (requestedMode != (modern != null))
+                    {
+                        StopMode();
+                        if (Options == null) Options = ClassicDefaults();
+                        Options.Enabled = requestedMode;
+                        Changed();
+                        Flush();
+                        StartMode(requestedMode);
+                    }
                 }
 
-                // Update layer manager
-                if (_layerManager != null)
+                if (needsSave && Time.unscaledTime >= saveAt) Flush();
+                if (regionChanged)
                 {
-                    _layerManager.Update(Time.unscaledDeltaTime);
+                    regionChanged = false;
+                    _layerManager?.ClearMap();
+                    modern?.ResetLevel();
                 }
+                var map = View.ActiveView as MiniMapView;
+                if (map == null || SceneLoader.IsSceneLoading)
+                {
+                    if (!ReferenceEquals(openView, null)) CloseView();
+                    _layerManager?.Update(Time.unscaledDeltaTime);
+                    return;
+                }
+                if (MultiSceneCore.Instance != null && MultiSceneCore.Instance.IsLoading) return;
+                if (centerAfterTeleport != null)
+                {
+                    // LoadAndTeleport places the player after the loaded event.
+                    // Recenter only a view that remained open across this transfer.
+                    var previousView = centerAfterTeleport;
+                    centerAfterTeleport = null;
+                    if (map == previousView)
+                    {
+                        // Use the same map and POI refresh as a normal map open.
+                        // This also replaces the old floor's native exit pins.
+                        map.LoadCurrent();
+                        map.CeneterPlayer();
+                    }
+                }
+                if (map != openView)
+                {
+                    if (!ReferenceEquals(openView, null)) CloseView();
+                    openView = map;
+                    if (modern == null) MapViewUI.Ensure();
+                    else modern.Open(map);
+                    if (switcher == null || !switcher.BelongsTo(map))
+                    {
+                        switcher?.Dispose();
+                        switcher = new ModeSwitch(map, modern != null, RequestSwitch);
+                    }
+                    switcher.Show();
+                }
+                switcher?.CheckResolution();
+                if (modern != null) modern.Tick();
+                else _layerManager.Update(Time.unscaledDeltaTime);
             }
             catch (Exception ex)
             {
-                Debug.LogError($"[BossLiveMapMod] Error in Update: {ex}");
+                Debug.LogError("[BossLiveMapMod] Map update failed: " + ex);
+                if (modern != null) RequestSwitch(false);
             }
         }
 

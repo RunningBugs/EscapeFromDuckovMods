@@ -10,6 +10,7 @@ namespace BossLiveMapMod
     {
         private const string ConfigFileName = "config.ini";
         private static string _configPath;
+        internal static string DirectoryPath { get; private set; }
 
         // Current (applied) settings
         internal static bool ShowAllEnemies { get; private set; } = true;
@@ -48,8 +49,10 @@ namespace BossLiveMapMod
         private static bool _suppressWatcher;
         private static DateTime _lastWriteTimeUtc = DateTime.MinValue;
 
-        internal static void Load()
+        internal static void Load(string directory)
         {
+            DirectoryPath = directory;
+            _configPath = Path.Combine(directory, ConfigFileName);
             try
             {
                 EnsurePath();
@@ -298,13 +301,7 @@ namespace BossLiveMapMod
             if (!string.IsNullOrEmpty(_configPath))
                 return;
 
-            var assemblyLocation = typeof(ModConfig).Assembly.Location;
-            var directory = Path.GetDirectoryName(assemblyLocation);
-            if (string.IsNullOrEmpty(directory))
-            {
-                directory = AppContext.BaseDirectory ?? ".";
-            }
-            _configPath = Path.Combine(directory, ConfigFileName);
+            _configPath = Path.Combine(DirectoryPath, ConfigFileName);
         }
 
         // Parse the config file and return parsed values for all keys.

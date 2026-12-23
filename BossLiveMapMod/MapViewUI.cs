@@ -114,6 +114,15 @@ namespace BossLiveMapMod
             return instance;
         }
 
+        internal static void ClearRoster()
+        {
+            if (instance == null) return;
+            instance._uiUpdateCooldown = 0f;
+            instance._lastBossListContent = string.Empty;
+            if (instance._bossListText != null) instance._bossListText.text = string.Empty;
+            instance._forceLayoutPass = true;
+        }
+
         internal static void Remove()
         {
             if (instance == null) return;

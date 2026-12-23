@@ -1,12 +1,12 @@
 # BossLiveMapMod Localization
 
-This mod supports localization through the `Lang.ini` file.
+The classic controls use Lang.ini. The new interface includes Chinese and English labels and uses game-localized character names.
 
 ## Installation
 
 Place the `Lang.ini` file in the same directory as `BossLiveMapMod.dll`:
 ```
-BepInEx/plugins/BossLiveMapMod/
+Duckov_Data/Mods/BossLiveMapMod/
 ├── BossLiveMapMod.dll
 └── Lang.ini
 ```
@@ -41,7 +41,7 @@ ChineseSimplified=中文文本
 | `mobs` | Mobs | Checkbox to toggle mob markers |
 | `nearby` | Nearby | Checkbox to filter only nearby active mobs |
 | `live` | Live | Checkbox to enable real-time position updates |
-| `names` | Names | Checkbox to show character names on markers |
+| `markernames` | Names | Checkbox to show character names on markers |
 | `alpha` | Alpha | Label for transparency slider |
 
 ## Example Translations
@@ -60,7 +60,7 @@ ChineseSimplified=附近
 English=Live
 ChineseSimplified=实时
 
-[names]
+[markernames]
 English=Names
 ChineseSimplified=名称
 
@@ -83,7 +83,7 @@ Russian=Рядом
 English=Live
 Russian=В реальном времени
 
-[names]
+[markernames]
 English=Names
 Russian=Имена
 

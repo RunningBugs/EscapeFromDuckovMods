@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Duckov.Scenes;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
@@ -14,6 +15,11 @@ namespace BossLiveMapMod
         private float nextScan;
         private float nextRootRefresh;
         private bool subscribed;
+        private MapZone zone;
+        internal string MarkerSceneId => zone != null && zone.Subdivided ? zone.Id : null;
+
+        internal bool OutsideZone(CharacterMainControl character) =>
+            zone != null && character != null && !zone.Includes(character.transform);
 
         public IEnumerable<CharacterMainControl> TrackedCharacters => tracked;
 
@@ -31,6 +37,7 @@ namespace BossLiveMapMod
 
         public void Invalidate()
         {
+            zone = null;
             roots = null;
             sceneCharacters = null;
             nextScan = nextRootRefresh = 0;
@@ -39,6 +46,9 @@ namespace BossLiveMapMod
         public void Update(float deltaTime)
         {
             if (Time.unscaledTime < nextScan) return;
+            if (MultiSceneCore.Instance != null && MultiSceneCore.Instance.IsLoading) return;
+            if (zone == null)
+                zone = new MapZone(MultiSceneCore.ActiveSubScene ?? SceneManager.GetActiveScene());
             nextScan = Time.unscaledTime + 0.5f;
             if (roots == null || Time.unscaledTime >= nextRootRefresh)
             {
@@ -51,7 +61,8 @@ namespace BossLiveMapMod
             visible.Clear();
             foreach (var root in roots)
             {
-                if (root == null || root.CreatedCharacters == null) continue;
+                if (root == null || root.CreatedCharacters == null || !zone.IncludesSpawner(root.RelatedScene))
+                    continue;
                 foreach (var c in root.CreatedCharacters) Consider(c);
             }
             foreach (var c in sceneCharacters) Consider(c);
@@ -69,7 +80,7 @@ namespace BossLiveMapMod
         {
             if (c == null || c.IsMainCharacter || c.Health == null || c.Health.IsDead) return;
             // Distant actors can be inactive but still belong to a live spawner.
-            if (c.gameObject.scene.isLoaded) visible.Add(c);
+            if (c.gameObject.scene.isLoaded && zone.Includes(c.transform)) visible.Add(c);
         }
 
         private void Remove(CharacterMainControl c)
