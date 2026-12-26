@@ -225,6 +225,8 @@ namespace BossLiveMapMod.V2
         {
             var p = Options;
             var player = CharacterMainControl.Main;
+            var level = LevelManager.Instance;
+            var pet = level != null ? level.PetCharacter : null;
             var team = player == null ? Teams.player : player.Team;
             var playerPos = player == null ? Vector3.zero : player.transform.position;
             bool listDirty = changed;
@@ -237,7 +239,7 @@ namespace BossLiveMapMod.V2
             bool itemPins = p.DrawItems && layer.Ready;
             bool gears = p.DrawCharacters && p.WeaponIcons && layer.Ready;
             bool needItems = inspect || itemPins;
-            if (needItems || gears || tracker != null) Items.Begin(p, inspect, first);
+            if (needItems || gears || tracker != null) Items.Begin(p, inspect, first, player, pet);
             Index.World.Bind(needItems && (inspect || p.GroundItems), needItems && (inspect || p.BoxItems), first);
 
             for (int i = 0; i < actors.Count; i++)
@@ -272,15 +274,23 @@ namespace BossLiveMapMod.V2
                 if (!p.ItemView && p.BossList && eligible && (boss || a.Special && a.Override?.Role != Rule.Mob)) List.Add(a);
 
                 bool pin = p.DrawCharacters && eligible && layer.Ready && !a.Preexisting && !a.Dead && a.Character != player;
-                bool carrier = !a.Dead && !a.Preexisting && a.Character != player &&
+                // Keep the pet's normal character pin, but never substitute
+                // personal weapons or register the pet as a source of loot.
+                bool personal = a.Character == player || a.Character == pet;
+                bool carrier = !a.Dead && !a.Preexisting && !personal &&
                     (a.NativeBoss || a.Relation != TeamRelation.SameTeam);
                 bool bag = carrier && tracker != null && tracker.Carriers;
-                if (bag || (gears && pin))
+                bool hands = gears && pin && !personal;
+                if (bag || hands)
                 {
                     if (a.Gear == null) a.Gear = new Equipment(a.Character);
-                    if (a.Gear.Read(gears && pin, bag, tracker.Colors, now, first)) style = labelsDirty = true;
+                    if (a.Gear.Read(hands, bag, tracker.Colors, now, first)) style = labelsDirty = true;
                 }
-                else if (a.Gear != null) a.ReleaseGear();
+                else if (a.Gear != null)
+                {
+                    a.ReleaseGear();
+                    style = true;
+                }
                 if (!pin)
                 {
                     if (a.Marker != null) layer.Hide(a);
@@ -289,7 +299,7 @@ namespace BossLiveMapMod.V2
                 }
 
                 bool armed = gears && a.Gear?.Weapon.Sprite != null;
-                bool loot = !armed && hostile && !boss && a.HasValuables(threshold, now);
+                bool loot = !personal && !armed && hostile && !boss && a.HasValuables(threshold, now);
                 if (style || a.Marker == null || a.Loot != loot)
                 {
                     a.Loot = loot;

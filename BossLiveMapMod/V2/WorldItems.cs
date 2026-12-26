@@ -30,13 +30,49 @@ namespace BossLiveMapMod.V2
             internal readonly List<ItemIcon> Contents = new List<ItemIcon>();
             private Item loose;
             private Inventory inventory;
+            private List<Item> containers;
+            private Action<Item> childChanged;
             private bool dirty = true;
             private float checkAt;
             private void Changed(Inventory _, int __) => dirty = true;
             private void Child(Item _) => dirty = true;
 
+            private void Unwatch()
+            {
+                if (containers == null) return;
+                foreach (var item in containers)
+                    if (item != null) item.onChildChanged -= childChanged;
+                containers.Clear();
+            }
+
+            // The box itself fires no content event when, for example, a
+            // round moves out of a gun inside it. Child changes propagate to
+            // the top-level item, so one listener per container is enough.
+            private void ReadBox(ItemColors colors)
+            {
+                Unwatch();
+                var entries = inventory.Content;
+                for (int i = 0; i < entries.Count; ++i)
+                {
+                    Item item = entries[i];
+                    if (item == null) continue;
+                    if (item.Slots != null || item.Inventory != null)
+                    {
+                        if (containers == null)
+                        {
+                            containers = new List<Item>(2);
+                            childChanged = Child;
+                        }
+                        item.onChildChanged += childChanged;
+                        containers.Add(item);
+                    }
+                    Equipment.Collect(Contents, item, colors);
+                }
+            }
+
             internal void Release()
             {
+                Unwatch();
                 if (inventory != null) inventory.onContentChanged -= Changed;
                 if (loose != null) loose.onChildChanged -= Child;
                 inventory = null;
@@ -45,7 +81,7 @@ namespace BossLiveMapMod.V2
                 dirty = true;
             }
 
-            internal bool Read(float now, ItemColors colors, bool force)
+            internal bool Read(float now, ItemColors colors, bool force, in PersonalInventory personal)
             {
                 if (Source == Source.Ground)
                 {
@@ -65,16 +101,15 @@ namespace BossLiveMapMod.V2
                 }
                 else
                 {
-                    if (inventory == null || force || now >= checkAt)
+                    // A container can proxy an inventory, or change its
+                    // reference without raising a content event on the old one.
+                    var actual = Existing?.GetValue(Box) as Inventory;
+                    if (actual == null || personal.Owns(actual)) { Release(); return false; }
+                    if (actual != inventory)
                     {
-                        var actual = Existing?.GetValue(Box) as Inventory;
-                        if (actual == null) { Release(); return false; }
-                        if (actual != inventory)
-                        {
-                            Release();
-                            inventory = actual;
-                            inventory.onContentChanged += Changed;
-                        }
+                        Release();
+                        inventory = actual;
+                        inventory.onContentChanged += Changed;
                     }
                 }
                 if (dirty || force || now >= checkAt)
@@ -83,7 +118,7 @@ namespace BossLiveMapMod.V2
                     checkAt = now + 6f + (Id & 15) * .2f;
                     Contents.Clear();
                     if (Source == Source.Ground) Equipment.Collect(Contents, loose, colors);
-                    else Equipment.ReadBag(Contents, inventory, colors);
+                    else ReadBox(colors);
                 }
                 return Contents.Count > 0;
             }
@@ -115,7 +150,7 @@ namespace BossLiveMapMod.V2
                 {
                     ++Scans;
                     foreach (var box in Object.FindObjectsByType<InteractableLootbox>(FindObjectsInactive.Include, FindObjectsSortMode.None))
-                        if (box != null && zone.Includes(box.transform) && !box.TryGetComponent<PlayerStorage>(out _))
+                        if (box != null && zone.Includes(box.transform))
                             Add(null, box);
                 }
                 ground = wantGround;
@@ -126,12 +161,14 @@ namespace BossLiveMapMod.V2
         internal void Visit(Transform t)
         {
             if (ground && t.TryGetComponent(out InteractablePickup p)) Add(p, null);
-            else if (boxes && t.TryGetComponent(out InteractableLootbox box) && !t.TryGetComponent<PlayerStorage>(out _))
+            else if (boxes && t.TryGetComponent(out InteractableLootbox box))
                 Add(null, box);
         }
 
         private void Add(InteractablePickup pickup, InteractableLootbox box)
         {
+            if (box != null && (box.TryGetComponent<PetProxy>(out _) || box.TryGetComponent<PlayerStorage>(out _)))
+                return;
             Component component = pickup != null ? (Component)pickup : box;
             int id = component.GetInstanceID();
             if (known.ContainsKey(id)) return;
@@ -166,7 +203,7 @@ namespace BossLiveMapMod.V2
                 }
                 // Disabled random containers do not participate in this area.
                 if (!site.Transform.gameObject.activeInHierarchy) continue;
-                if (site.Read(now, tracker.Colors, first))
+                if (site.Read(now, tracker.Colors, first, tracker.Personal))
                     tracker.Register(site.Id, site.Transform, site.Source, site.Contents, null);
             }
         }

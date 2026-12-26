@@ -8,9 +8,12 @@ namespace BossLiveMapMod.V2
     internal readonly struct ItemIcon
     {
         internal readonly Sprite Sprite;
+        // A cached item can be picked up while a map or filter is open.
+        internal readonly Item Instance;
         internal readonly int Type, Grade;
         internal ItemIcon(Sprite sprite, int type, int grade)
         {
+            Instance = null;
             Sprite = sprite;
             Type = type;
             Grade = grade;
@@ -18,6 +21,7 @@ namespace BossLiveMapMod.V2
 
         internal ItemIcon(Item item, ItemColors colors)
         {
+            Instance = item;
             Sprite = item.Icon;
             Type = item.TypeID;
             Grade = colors.Grade(item);

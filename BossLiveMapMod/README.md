@@ -48,7 +48,7 @@
 #### 追踪范围
 
 - 能单独关闭怪物图标，仅看物品。怪物的显示规则和物品的显示规则各自生效。同一地点的相同物品类型只计一次，已显示的枪弹不会重复画。多种匹配会先显示品质较高的三种，指针移上去展开其余图标。
-- 只标记已生成的地面拾取物、存活怪物的装备与背包，以及已有实际库存的箱子和掉落箱。箱子没打开也可以显示已生成物品。地图不会创建仓库、调用掉落生成、鉴定物品或修改已搜索状态。玩家背包和基地仓库不参与追踪。
+- 只标记已生成的地面拾取物、存活怪物的装备与背包，以及已有实际库存的箱子和掉落箱。箱子没打开也可以显示已生成物品。地图不会创建仓库、调用掉落生成、鉴定物品或修改已搜索状态。玩家背包、装备及其内部物品、宠物背包和基地仓库不参与追踪，也不计入“本图”数量。即使设为“始终”，也只会标出场景中同类物品的其他实例。丢在脚边的物品仍能标记。
 - 物品标记按当前分区显示。地面物品使用拾取对象的位置，箱内物品使用箱子位置。身上物品跟随怪物的采样位置，同时显示武器时在角色图标上方排开。若只需物品和装备，可关闭名称。普通小怪的“附近”沿用 100 米范围，只作用于怪物图层。
 
 ### 风暴区与多分区地图
@@ -89,5 +89,5 @@ Press M and enable **New map** in the top right. The classic map remains the def
 
 - Enable **Item map** in Settings for a rounded two-way switch. The left side shows actors and the right side shows items. **Filter** opens the active tab. **Actors** supports character search, roles, visibility and icon choices. A weapon icon temporarily replaces the selected appearance. Guns show their own outline plus a separate ammo icon. Loaded rounds take priority over compatible reserves. Melee weapons show no ammo.
 - **Items** hides actors and provides quick source controls. Use **Filter** to choose tiers, individual item rules and the optional overlay for the actor map. Set both ends of the inclusive range. The default is the highest red tier only. Search by name, key or ID. **Tier** follows the sliders, **Always** bypasses the range and **Hide** excludes the type. The source and tracking switches still apply. Hover for details and to expand a stack.
-- Ground pickups, equipment and items carried by enemies, and existing container contents are supported. Unopened containers are read without generating loot or revealing inspection state to the game. Unspawned characters and ungenerated items are never predicted.
+- Ground pickups, equipment and items carried by enemies, and existing container contents are supported. Unopened containers are read without generating loot or revealing inspection state to the game. Unspawned characters and ungenerated items are never predicted. Personal gear, nested contents, the pet inventory and base storage are excluded from pins and local counts, even for Always rules. Other copies of the same item remain visible.
 - Open the gear and choose **Tier colours** to edit each of the seven built-in tiers with the colour picker, quick swatches or six-digit hex RGB. The map uses its own grading rules and your saved colours exclusively. Restoring one tier or all colours does not affect filters. Colour choices never change the tier of an item. Settings are saved across maps and local save slots. **Restore classic defaults** clears custom character and item rules after confirmation.

@@ -6,6 +6,7 @@
     <LangVersion>latest</LangVersion>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../../BossLiveMapMod/V2/PersonalInventory.cs" Link="PersonalInventory.cs" />
     <Compile Include="../../BossLiveMapMod/V2/QualityPalette.cs" Link="QualityPalette.cs" />
     <Compile Include="../../BossLiveMapMod/V2/ItemRules.cs" Link="ItemRules.cs" />
     <Compile Include="../../BossLiveMapMod/V2/Preferences.cs" Link="Preferences.cs" />

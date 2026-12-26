@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using BossLiveMapMod.V2;
+using ItemStatsSystem;
 
 class Tests
 {
@@ -20,11 +21,62 @@ class Tests
         {
             Rules();
             ItemFeatures(root);
+            Ownership();
             Palette(root);
             Transparency();
             Files(root);
         }
         finally { Directory.Delete(root, true); }
+    }
+
+    static void Ownership()
+    {
+        Inventory Bag(Item item)
+        {
+            item.Inventory = new Inventory { AttachedToItem = item };
+            return item.Inventory;
+        }
+
+        var main = new CharacterMainControl { CharacterItem = new Item() };
+        var pet = new CharacterMainControl { CharacterItem = new Item() };
+        var playerBag = Bag(main.CharacterItem);
+        var petBody = Bag(pet.CharacterItem);
+        var safe = PetProxy.PetInventory = new Inventory();
+        var storage = PlayerStorage.Inventory = new Inventory();
+        var owners = new PersonalInventory(main, pet);
+        var box = new Inventory();
+        var rifle = new Item { TypeID = 407, PluggedIntoSlot = new Slot { Master = main.CharacterItem } };
+        var round = new Item { InInventory = Bag(rifle) };
+        Check(owners.Owns(playerBag) && owners.Owns(new Item { InInventory = playerBag }),
+            "exclude player inventory when exposed through a container");
+        Check(owners.Owns(rifle) && owners.Owns(round) && owners.Owns(rifle.Inventory),
+            "exclude equipped weapons, their magazine and rounds");
+        Check(owners.Owns(safe) && owners.Owns(petBody) && owners.Owns(storage),
+            "recognise the separate pet safe, pet body and base storage");
+        var nested = new Item { InInventory = safe };
+        var inner = new Item { TypeID = 407, InInventory = Bag(nested) };
+        var attachment = new Item { PluggedIntoSlot = new Slot { Master = inner } };
+        Check(owners.Owns(inner) && owners.Owns(attachment) && owners.Owns(nested.Inventory),
+            "nested pet bag and equipment ancestry");
+        var other = new Item { TypeID = 407, InInventory = box };
+        Check(!owners.Owns(box) && !owners.Owns(other) && !owners.Owns(new Item { TypeID = inner.TypeID }),
+            "keep world and ground copies even when an identical item is owned");
+        var enemy = new Item();
+        var weapon = new Item { TypeID = 407, PluggedIntoSlot = new Slot { Master = enemy } };
+        Check(!owners.Owns(weapon) && !owners.Owns(new Item { InInventory = Bag(weapon) }),
+            "enemy weapon and magazine stay trackable");
+        nested.InInventory = box;
+        Check(!owners.Owns(attachment) && !owners.Owns(inner), "whole bag moved to a world container");
+        nested.InInventory = playerBag;
+        Check(owners.Owns(attachment), "cached descendant follows a bag picked up by the player");
+        nested.InInventory = null;
+        Check(!owners.Owns(attachment), "dropped gear is eligible immediately");
+        PetProxy.PetInventory = new Inventory();
+        var refreshed = new PersonalInventory(main, pet);
+        Check(!refreshed.Owns(safe) && refreshed.Owns(PetProxy.PetInventory), "refresh ownership when the pet safe changes");
+        PetProxy.PetInventory = null;
+        PlayerStorage.Inventory = null;
+        Check(!new PersonalInventory(null, null).Owns(other), "missing player and pet do not suppress world loot");
     }
 
     static void Palette(string root)

@@ -27,6 +27,7 @@ namespace BossLiveMapMod.V2
         internal readonly int[] BySource = new int[3];
         private readonly int[] lastSource = new int[3];
         internal bool Carriers { get; private set; }
+        internal PersonalInventory Personal { get; private set; }
 
         private readonly ItemHint hint;
         private float nextHover;
@@ -38,13 +39,15 @@ namespace BossLiveMapMod.V2
             hint = new ItemHint(view);
         }
 
-        internal void Begin(Preferences options, bool inspect, bool reset)
+        internal void Begin(Preferences options, bool inspect, bool reset,
+            CharacterMainControl player, CharacterMainControl pet)
         {
             previous = Matched;
             p = options;
             first = reset;
             editing = inspect;
             Carriers = inspect || (p.DrawItems && p.CarriedItems);
+            Personal = inspect || p.DrawItems ? new PersonalInventory(player, pet) : default;
             ++tick;
             Matched = 0;
             Array.Copy(BySource,lastSource,3);
@@ -70,13 +73,18 @@ namespace BossLiveMapMod.V2
             distinct.Clear();
             foreach (var item in contents)
             {
-                if (item.Sprite == null || !distinct.Add(item.Type)) continue;
+                bool show = allowed && p.ShowsItem(item.Type, item.Grade);
+                if (!editing && !show) continue;
+                // Do this before deduplication, catalogue counts and Always.
+                // A different instance of the same type may still be loot.
+                if (item.Instance == null || item.Sprite == null || Personal.Owns(item.Instance) ||
+                    !distinct.Add(item.Type)) continue;
                 if (editing)
                 {
                     Counts.TryGetValue(item.Type, out var count);
                     Counts[item.Type] = count + 1;
                 }
-                if (!allowed || !p.ShowsItem(item.Type, item.Grade)) continue;
+                if (!show) continue;
                 ++Matched;
                 ++BySource[(int)source];
                 if (!p.DrawItems || !layer.Ready) continue;
