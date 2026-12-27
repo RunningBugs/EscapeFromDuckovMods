@@ -15,6 +15,7 @@
 - 分段按钮只切换视图。点旁边的 **筛选** 打开当前一侧的筛选器，齿轮可随时访问地图设置、怪物筛选、物品追踪与品质配色。经典版沿用原界面，没有新增图层。
 
 - **齿轮** 打开地图设置，集中调整 Boss、小怪、附近 100 米、标记、名单、实时位置、名称避让、透明度与字号。**显示武器与子弹** 和 **物品地图** 初始均关闭，已有配置升级后也不会自动打开。
+- **图标阴影** 位于左上角齿轮 → **地图设置** → **地图样式**，默认关闭。开启后，怪物标记、头像和全身像，以及武器、弹药和物品图标都会加上经典风格的柔和黑色阴影。阴影跟随图标不透明度，独立于游戏的全局 UI 阴影选项。切回经典版不改变原有外观。设置跨地图与存档保存。
 - **怪物筛选** 控制角色图标。可按本图、全部、已调整、Boss 或小怪缩小范围，搜索名称或角色代号。选中一行后可显示或隐藏该类型、设为自动分类、Boss 或小怪，以及选择自动图标、游戏徽章、透明头像、全身像或地图符号。自动分类沿用各实例的游戏分类。同一类型含不同变体时会显示“混合”。头像不可用时暂用普通符号。
 - **物品追踪** 控制物品图标。地面、怪物、箱子三项可独立启用。调节最低与最高品质，两端都算入，初始均为大红。可按物品名、代号或数字 ID 搜索，多个词用空格分隔。完整匹配优先。**随品质** 使用所选范围，**始终** 忽略范围，**隐藏** 排除该物品。三种规则都服从追踪总开关和来源开关。搜索仅过滤设置列表。
 - 编辑搜索框时，第一次 Esc 结束输入，再按 Esc 关闭设置。点击 **完成** 返回地图。设置自动保存。**恢复此项** 仅清除选中怪物的规则。地图设置中的 **恢复经典版默认值** 须再次确认，会清空新版怪物和物品规则，再读入经典版设置。
@@ -74,7 +75,7 @@
 
 ### 安装和构建
 
-仅启用一份同名 MOD。安装包中包含 `BossLiveMapMod.dll`、`Lang.ini`、`info.ini`、`preview.png`。不要把本机的配置、调试文件或备份打进分发包。游戏提供 Newtonsoft.Json，地图无需另装 Harmony。
+仅启用一份同名 MOD。安装包中包含 `BossLiveMapMod.dll`、`Lang.ini`、`info.ini`、`preview.png`。不要把本机的配置、调试文件或备份打进分发包。地图使用游戏自带的 Newtonsoft.Json 和 LeTai.TrueShadow，玩家无需安装额外插件。
 
 按仓库 [BUILD.md](../BUILD.md) 准备 Duckov 2.3.30 的游戏程序集。构建前退出使用目标 ReleaseExample 目录的游戏进程。
 
@@ -87,6 +88,7 @@ dotnet run --project checks/map/MapTests.csproj -c Release -f net10.0
 
 Press M and enable **New map** in the top right. The classic map remains the default. Open the gear for display settings. **Weapons and ammo** and **Item map** both start off, including on upgrade.
 
+- **Settings → Appearance → Icon shadows** adds soft black shadows to map symbols, character pictures, weapons, ammunition and loot. It starts off, follows pin opacity, and leaves the classic view and the game’s global UI settings unchanged.
 - Enable **Item map** in Settings for a rounded two-way switch. The left side shows actors and the right side shows items. **Filter** opens the active tab. **Actors** supports character search, roles, visibility and icon choices. A weapon icon temporarily replaces the selected appearance. Guns show their own outline plus a separate ammo icon. Loaded rounds take priority over compatible reserves. Melee weapons show no ammo.
 - **Items** hides actors and provides quick source controls. Use **Filter** to choose tiers, individual item rules and the optional overlay for the actor map. Set both ends of the inclusive range. The default is the highest red tier only. Search by name, key or ID. **Tier** follows the sliders, **Always** bypasses the range and **Hide** excludes the type. The source and tracking switches still apply. Hover for details and to expand a stack.
 - Ground pickups, equipment and items carried by enemies, and existing container contents are supported. Unopened containers are read without generating loot or revealing inspection state to the game. Unspawned characters and ungenerated items are never predicted. Personal gear, nested contents, the pet inventory and base storage are excluded from pins and local counts, even for Always rules. Other copies of the same item remain visible.

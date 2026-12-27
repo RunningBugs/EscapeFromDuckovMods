@@ -146,8 +146,11 @@ namespace BossLiveMapMod.V2
             lastRect = parent.rect.size;
             float scale = Ui.Scale(parent);
             root.localScale = new Vector3(scale, scale, 1);
-            // The native tabs and legend have fixed canvas-unit extents.
-            float top = lastRect.x * .5f - 345 < (MapDock.Width + 18) * scale ? 156 : 18 * scale;
+            // The native tab hit area extends beyond the visible icons.
+            // Reserve its full half-width plus a gap so a 200% HUD cannot
+            // intercept clicks on the gear, including its right edge.
+            const float tabClearance = 408f;
+            float top = lastRect.x * .5f - tabClearance < (MapDock.Width + 18) * scale ? 156 : 18 * scale;
             summary.anchoredPosition = new Vector2(18, -top / scale);
             int limit = Mathf.Clamp(Mathf.FloorToInt(((lastRect.y - 236 - top) / scale - 132) / 49), 2, 12);
             if (pageSize != limit) { pageSize = limit; UpdateList(); }

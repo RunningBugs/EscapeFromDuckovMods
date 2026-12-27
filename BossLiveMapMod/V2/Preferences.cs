@@ -47,6 +47,7 @@ namespace BossLiveMapMod.V2
         public bool Enabled;
         public bool Markers = true, Names = true, BossList = true, Live;
         public bool Bosses = true, Mobs, Nearby, Declutter;
+        public bool IconShadows = false;
         public int Opacity = 100, TextSize = 150;
         // Additive v1 fields. Existing profiles and classic imports start with
         // both overlays off. Item visibility is independent of character filters.

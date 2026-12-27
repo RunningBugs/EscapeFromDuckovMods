@@ -134,6 +134,8 @@ namespace BossLiveMapMod.V2
         internal readonly RectTransform Rect;
         internal readonly Image Stroke, Image;
         internal ItemIcon Item;
+        private IconShadow shadow;
+        private bool shadows;
         internal ItemGlyph(RectTransform parent, string id, float size)
         {
             Rect = Ui.Rect(parent, id, 0, 0, size, size);
@@ -143,7 +145,7 @@ namespace BossLiveMapMod.V2
             Stroke = Ui.Icon(Rect, "Quality", pad, pad, outline, outline);
             Image = Ui.Icon(Rect, "Item", 0, 0, size, size);
         }
-        internal void Draw(ItemTracker tracker, ItemIcon item, float opacity, float x, float y)
+        internal void Draw(ItemTracker tracker, ItemIcon item, float opacity, float x, float y, bool showShadow = false)
         {
             if (!Rect.gameObject.activeSelf) Rect.gameObject.SetActive(true);
             Vector2 pos = new Vector2(x,y);
@@ -154,18 +156,30 @@ namespace BossLiveMapMod.V2
             var tint = tracker.Colors.Get(item.Grade);
             tint.a = opacity;
             if (Stroke.color != tint) Stroke.color = tint;
-            if (!changed) return;
+            shadows = showShadow;
+            if (!changed)
+            {
+                shadow.Apply(Stroke, shadows);
+                return;
+            }
+            shadow.Hide();
             Ui.Picture(Stroke, null, tint);
             tracker.Art.Request(this, item.Sprite);
         }
         internal bool Wants(Sprite sprite) => Rect != null && Item.Sprite == sprite;
         internal void SetMask(Sprite sprite, Sprite mask)
         {
-            if (Wants(sprite)) Ui.Picture(Stroke, mask, Stroke.color);
+            if (!Wants(sprite)) return;
+            // The outline arrives asynchronously. Use the current toggle and
+            // cast from the silhouette behind both the artwork and its rim.
+            Ui.Picture(Stroke, mask, Stroke.color);
+            shadow.Apply(Stroke, shadows);
         }
         internal void Hide()
         {
             if (!Rect.gameObject.activeSelf) return;
+            shadows = false;
+            shadow.Hide();
             Rect.gameObject.SetActive(false);
             Item = default;
             Image.sprite = Stroke.sprite = null;

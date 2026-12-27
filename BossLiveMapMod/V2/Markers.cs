@@ -13,6 +13,7 @@ namespace BossLiveMapMod.V2
     {
         internal readonly RectTransform Rect;
         private readonly Image icon;
+        private IconShadow shadow;
         private TextMeshProUGUI caption;
         private Image band;
         private bool portrait;
@@ -33,17 +34,17 @@ namespace BossLiveMapMod.V2
         }
 
         internal void Style(Sprite sprite, Color tint, bool picture, string name, int textScale,
-            ItemTracker tracker, Equipment gear)
+            ItemTracker tracker, Equipment gear, bool shadows)
         {
             bool armed = gear != null && gear.Weapon.Sprite != null;
             if (armed)
             {
                 if (Weapon == null) Weapon = new ItemGlyph(Rect, "BLM_Weapon", 54);
-                Weapon.Draw(tracker, gear.Weapon, tint.a, 0, 0);
+                Weapon.Draw(tracker, gear.Weapon, tint.a, 0, 0, shadows);
                 if (gear.Ammo.Sprite != null)
                 {
                     if (Ammo == null) Ammo = new ItemGlyph(Rect, "BLM_Ammo", 29);
-                    Ammo.Draw(tracker, gear.Ammo, tint.a, 37, -4);
+                    Ammo.Draw(tracker, gear.Ammo, tint.a, 37, -4, shadows);
                 }
                 else Ammo?.Hide();
             }
@@ -59,6 +60,7 @@ namespace BossLiveMapMod.V2
             // and only apply the user's marker opacity.
             Ui.Picture(icon, armed ? null : sprite, picture ? new Color(1, 1, 1, tint.a) : tint);
 
+            shadow.Apply(icon, shadows);
             named = !string.IsNullOrEmpty(name);
             if (!named)
             {
@@ -118,6 +120,7 @@ namespace BossLiveMapMod.V2
 
         public void Park()
         {
+            shadow.Hide();
             Rect.gameObject.SetActive(false);
             Weapon?.Hide();
             Ammo?.Hide();
@@ -219,7 +222,7 @@ namespace BossLiveMapMod.V2
                 actor.Position = actor.Transform.position;
                 Place(actor);
             }
-            actor.Marker.Style(sprite, tint, picture, options.Names && !string.IsNullOrWhiteSpace(actor.Preset.nameKey) ? actor.Kind.Name : null, options.TextSize, tracker, options.WeaponIcons ? actor.Gear : null);
+            actor.Marker.Style(sprite, tint, picture, options.Names && !string.IsNullOrWhiteSpace(actor.Preset.nameKey) ? actor.Kind.Name : null, options.TextSize, tracker, options.WeaponIcons ? actor.Gear : null, options.IconShadows);
         }
 
         public void Hide(Actor actor)

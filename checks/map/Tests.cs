@@ -23,10 +23,38 @@ class Tests
             ItemFeatures(root);
             Ownership();
             Palette(root);
+            Shadows(root);
             Transparency();
             Files(root);
         }
         finally { Directory.Delete(root, true); }
+    }
+
+    static void Shadows(string root)
+    {
+        Check(!new Preferences().IconShadows, "new and reset profiles start without icon shadows");
+        var dir = Path.Combine(root, "Shadows");
+        var store = new ProfileStore(dir);
+        Directory.CreateDirectory(store.DirectoryPath);
+        var path = Path.Combine(store.DirectoryPath, "preferences.json");
+        const string legacy = "{\"Version\":1,\"Enabled\":true,\"Opacity\":65,\"Names\":false," +
+            "\"TrackItems\":true,\"ItemMap\":true,\"Declutter\":true,\"QualityColors\":{\"Red\":\"#00ECAB\"}," +
+            "\"Rules\":{\"Cname_Usec\":{\"Icon\":\"face\"}}}";
+        File.WriteAllText(path, legacy);
+        var p = store.Load();
+        Check(p != null && !p.IconShadows && File.ReadAllText(path) == legacy,
+            "profiles without the new field stay opt-in and are not rewritten on load");
+        p.IconShadows = true;
+        Check(store.Save(p) && new ProfileStore(dir).Load().IconShadows, "icon shadows persist across sessions");
+        p = store.Load();
+        Check(p.Opacity == 65 && p.Declutter && !p.Names && p.ItemView &&
+              p.Get(Merc).Icon == Rule.Face && QualityPalette.Read(p, ItemRules.Red) == 0x00ECAB,
+            "enabling shadows leaves opacity, labels, view, colours and role choices intact");
+        p.ItemMap = false;
+        p.Enabled = false;
+        Check(store.Save(p) && store.Load().IconShadows, "switching layers or returning to classic keeps the shadow preference");
+        p.IconShadows = false;
+        Check(store.Save(p) && !store.Load().IconShadows, "turning shadows off persists too");
     }
 
     static void Ownership()

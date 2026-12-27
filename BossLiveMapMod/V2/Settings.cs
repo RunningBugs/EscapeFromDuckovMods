@@ -9,7 +9,7 @@ namespace BossLiveMapMod.V2
         private readonly RectTransform root;
         private readonly FastMap map;
         private Preferences P => map.Options;
-        private readonly OptionRow pins, list, weapons, items, live, names, avoid;
+        private readonly OptionRow pins, list, weapons, items, live, names, avoid, shadows;
         private readonly Tile bosses, mobs, nearby, reset;
         private readonly LevelSlider opacity, text;
         private bool confirm;
@@ -40,13 +40,14 @@ namespace BossLiveMapMod.V2
             live = Row(r, "Live", Text("实时位置", "Live positions"), 40, () => P.Live = !P.Live);
             names = Row(r, "Names", Text("显示怪物名称", "Character names"), 90, () => P.Names = !P.Names);
             avoid = Row(r, "Declutter", Text("名称避让", "Avoid overlapping labels"), 140, () => P.Declutter = !P.Declutter);
-            opacity = new LevelSlider(r, "Opacity", Text("不透明度", "Opacity"), 0, 100, 4, 198, 510,
+            shadows = Row(r, "IconShadows", Text("图标阴影", "Icon shadows"), 190, () => P.IconShadows = !P.IconShadows);
+            opacity = new LevelSlider(r, "Opacity", Text("不透明度", "Opacity"), 0, 100, 4, 241, 510,
                 n => Change(() => P.Opacity = n));
-            text = new LevelSlider(r, "TextSize", Text("字号", "Text size"), 10, 150, 4, 246, 510,
+            text = new LevelSlider(r, "TextSize", Text("字号", "Text size"), 10, 150, 4, 286, 510,
                 n => Change(() => P.TextSize = n));
-            MapControls.Divider(r, 4, 306, 510);
-            MapControls.Note(r,"ResetNote",Text("恢复经典版默认值会清除新版的怪物和物品规则。", "Resetting clears all custom character and item rules."),4,316,510,53);
-            reset = new Tile(r, "BLM_Reset", "", 0, 376, 522, 45, Reset);
+            MapControls.Divider(r, 4, 339, 510);
+            MapControls.Note(r,"ResetNote",Text("恢复经典版默认值会清除新版的怪物和物品规则。", "Resetting clears all custom character and item rules."),4,345,510,42);
+            reset = new Tile(r, "BLM_Reset", "", 0, 396, 522, 44, Reset);
 
             OptionRow Row(RectTransform box, string id, string title, float y, Action action, string help = null) =>
                 new OptionRow(box,id,title,y,522,() => Change(action), help);
@@ -86,6 +87,7 @@ namespace BossLiveMapMod.V2
             live.Set(P.Live);
             names.Set(P.Names);
             avoid.Set(P.Declutter);
+            shadows.Set(P.IconShadows);
             opacity.Set(P.Opacity);
             text.Set(P.TextSize);
             reset.Text.text = confirm ? Text("再次点击确认重置", "Confirm reset") : Text("恢复经典版默认值", "Restore classic defaults");

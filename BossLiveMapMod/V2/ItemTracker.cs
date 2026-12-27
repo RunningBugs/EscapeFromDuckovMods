@@ -106,7 +106,7 @@ namespace BossLiveMapMod.V2
             group.Source = source;
             group.Target = transform;
             group.Actor = actor;
-            if (group.Set(this, matches, marker != null, p.Opacity)) moved = true;
+            if (group.Set(this, matches, marker != null, p.Opacity, p.IconShadows)) moved = true;
             if (first || !group.Placed || source != Source.Carrier || p.Live)
             {
                 var pos = marker != null ? actor.Position : transform.position;
@@ -257,7 +257,7 @@ namespace BossLiveMapMod.V2
         private TextMeshProUGUI more;
         private RectTransform badge;
         private int alpha, paletteRevision;
-        private bool raised, expanded;
+        private bool raised, expanded, shadows;
         internal bool Expanded => expanded;
         private int rows, columns;
         private const float Pitch = 39f;
@@ -269,12 +269,14 @@ namespace BossLiveMapMod.V2
             Rect.anchorMax = Rect.anchorMin = Rect.pivot = Vector2.one * .5f;
         }
 
-        internal bool Set(ItemTracker tracker, List<ItemIcon> items, bool above, int opacity)
+        internal bool Set(ItemTracker tracker, List<ItemIcon> items, bool above, int opacity, bool showShadows)
         {
-            bool update = items.Count != entries.Count || above != raised || opacity != alpha || paletteRevision != tracker.Colors.Revision;
+            bool update = items.Count != entries.Count || above != raised || opacity != alpha ||
+                shadows != showShadows || paletteRevision != tracker.Colors.Revision;
             for (int i = 0; !update && i < items.Count; ++i) update = !items[i].Same(entries[i]);
             if (!update) return false;
             raised = above;
+            shadows = showShadows;
             alpha = opacity;
             paletteRevision = tracker.Colors.Revision;
             entries.Clear();
@@ -296,7 +298,7 @@ namespace BossLiveMapMod.V2
                 if (i >= icons.Count) icons.Add(new ItemGlyph(Rect, "BLM_Loot", 38));
                 int row = i / columns;
                 int inRow = Math.Min(columns, shown - row * columns);
-                icons[i].Draw(tracker, entries[i], opacity, (i % columns - (inRow - 1) * .5f) * Pitch, Offset + row * Pitch);
+                icons[i].Draw(tracker, entries[i], opacity, (i % columns - (inRow - 1) * .5f) * Pitch, Offset + row * Pitch, shadows);
             }
             for (int i = shown; i < icons.Count; ++i) icons[i].Hide();
             bool overflow = entries.Count > shown;
